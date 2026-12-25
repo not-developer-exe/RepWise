@@ -5,7 +5,7 @@ A mobile-first personal workout, recovery, reminder and nutrition tracker.
 Stack: React + Vite + Lucide, Node.js + Express + MongoDB Atlas (Mongoose), Vercel deployment and PWA install support.
 
 Features:
-- Private first-account registration and JWT authentication
+- Invitation-code-protected multi-user registration with JWT authentication
 - Daily workout log with sets, reps, load, RPE and session notes
 - Readiness-aware daily plan generation, training history and recovery spacing
 - Gym equipment inventory that learns from exercises logged and can be confirmed or edited
@@ -16,6 +16,6 @@ Features:
 - Mobile responsive UI, installable PWA and offline shell
 - Reminder notifications are delivered while the app is active; persistent scheduled push notifications require a push service integration
 
-Local setup: copy .env.example to .env, configure MONGODB_URI and JWT_SECRET, run npm install, then npm run dev.
+Local setup: copy .env.example to .env, configure MONGODB_URI, JWT_SECRET and OWNER_EMAIL, run npm install, then npm run dev.
 
-The first registered account is the owner account. Never commit environment files or secrets.
+The first registered account is the owner account and must use OWNER_EMAIL. Additional accounts can register only when REGISTRATION_INVITE_CODE is configured; share that secret privately with invited users. Use a randomly generated value of at least 24 characters and rotate it when access should stop. Workouts, meals, reminders, progress metrics, equipment and push subscriptions are scoped to each signed-in user. Never commit environment files or secrets.

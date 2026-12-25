@@ -33,3 +33,7 @@ coverage/
 # Temporary files
 *.tmp
 *.temp
+/gym-tracker/server/app.js
+/gym-tracker/src/App.jsx
+/gym-tracker/src/main.jsx
+/gym-tracker/src/styles.css

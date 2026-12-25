@@ -57,4 +57,117 @@ if (!serverSource.includes('JARVIS_PUSH_DELIVERY_FIX')) {
   await writeFile(serverPath, serverSource, 'utf8');
   console.log('Applied JARVIS push delivery fix.');
 }
+
+// JARVIS_MULTI_USER_AUTH: preserve first-run owner setup; later accounts need an invite.
+if (!serverSource.includes('JARVIS_MULTI_USER_AUTH')) {
+  const importMarker = "import * as webpush from 'web-push';";
+  if (!serverSource.includes(importMarker)) throw new Error('Missing server crypto import marker.');
+  serverSource = serverSource.replace(importMarker, importMarker + "\nimport { timingSafeEqual } from 'node:crypto';');
+
+  const registerStart = serverSource.indexOf("app.post('/api/auth/register'");
+  const setupStart = serverSource.indexOf("app.get('/api/auth/setup-status'", registerStart);
+  if (registerStart < 0 || setupStart < 0) throw new Error('Could not locate authentication registration routes.');
+
+  const registerRoute = [
+    "// JARVIS_MULTI_USER_AUTH",
+    "function inviteCodeMatches(provided, expected) {",
+    "  const candidate = Buffer.from(String(provided || '').trim());",
+    "  const configured = Buffer.from(String(expected || '').trim());",
+    "  return configured.length >= 24 && candidate.length === configured.length && timingSafeEqual(candidate, configured);",
+    "}",
+    "app.post('/api/auth/register', async (req, res) => {",
+    "  try {",
+    "    const setupRequired = (await User.countDocuments()) === 0;",
+    "    const { name, email, password, registrationCode } = req.body || {};",
+    "    const normalizedName = String(name || '').trim();",
+    "    const normalizedEmail = String(email || '').trim().toLowerCase();",
+    "    const passwordValue = String(password || '');",
+    "    if (!normalizedName || normalizedName.length > 60 || !/^\\S+@\\S+\\.\\S+$/.test(normalizedEmail) || passwordValue.length < 10 || passwordValue.length > 128) {",
+    "      return res.status(400).json({ message: 'Enter your name, a valid email and a password between 10 and 128 characters.' });",
+    "    }",
+    "    if (setupRequired) {",
+    "      const ownerEmail = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();",
+    "      if (!ownerEmail) return res.status(503).json({ message: 'Owner registration is not configured.' });",
+    "      if (normalizedEmail !== ownerEmail) return res.status(403).json({ message: 'This is a private account. Use the owner email to complete setup.' });",
+    "    } else {",
+    "      const expectedInviteCode = String(process.env.REGISTRATION_INVITE_CODE || '');",
+    "      if (!expectedInviteCode) return res.status(503).json({ message: 'Additional account registration is currently disabled.' });",
+    "      if (!inviteCodeMatches(registrationCode, expectedInviteCode)) return res.status(403).json({ message: 'The family invitation code is incorrect.' });",
+    "    }",
+    "    const user = await User.create({ name: normalizedName, email: normalizedEmail, passwordHash: await bcrypt.hash(passwordValue, 12) });",
+    "    res.status(201).json({ token: tokenFor(user), user: publicUser(user) });",
+    "  } catch (error) {",
+    "    res.status(error.code === 11000 ? 409 : 500).json({ message: error.code === 11000 ? 'An account with that email already exists.' : 'Could not create your account.' });",
+    "  }",
+    "});",
+    ""
+  ].join("\n");
+  serverSource = serverSource.slice(0, registerStart) + registerRoute + serverSource.slice(setupStart);
+
+  const oldStatus = "app.get('/api/auth/setup-status', async (_req, res) => res.json({ setupRequired: (await User.countDocuments()) === 0 }));";
+  const newStatus = "app.get('/api/auth/setup-status', async (_req, res) => { const setupRequired = (await User.countDocuments()) === 0; res.json({ setupRequired, registrationEnabled: Boolean(process.env.REGISTRATION_INVITE_CODE) }); });";
+  if (!serverSource.includes(oldStatus)) throw new Error('Could not find setup-status response to update.');
+  serverSource = serverSource.replace(oldStatus, newStatus);
+
+  const claimFilter = "_id: reminder._id, enabled: true, lastSentLocalDate:";
+  if (!serverSource.includes(claimFilter)) throw new Error('Could not locate reminder dispatch claim filter.');
+  serverSource = serverSource.replace(claimFilter, "_id: reminder._id, user: reminder.user, enabled: true, lastSentLocalDate:");
+  const reminderUpdate = "Reminder.updateOne({ _id: reminder._id },";
+  const reminderUpdateCount = serverSource.split(reminderUpdate).length - 1;
+  if (reminderUpdateCount < 2) throw new Error('Could not locate all reminder dispatch updates.');
+  serverSource = serverSource.replaceAll(reminderUpdate, "Reminder.updateOne({ _id: reminder._id, user: reminder.user },");
+  const staleSubscription = "PushSubscription.deleteOne({ _id: subscription._id });";
+  if (!serverSource.includes(staleSubscription)) throw new Error('Could not locate expired push subscription cleanup.');
+  serverSource = serverSource.replace(staleSubscription, "PushSubscription.deleteOne({ _id: subscription._id, user: reminder.user });");
+  await writeFile(serverPath, serverSource, 'utf8');
+}
+
+// Show registration only when the backend has a private invitation code configured.
+const appPath = 'src/App.jsx';
+let appSource = await readFile(appPath, 'utf8');
+if (!appSource.includes('JARVIS_MULTI_USER_UI')) {
+  const setupState = "  const [setup, setSetup] = useState(false);";
+  if (!appSource.includes(setupState)) throw new Error('Could not locate auth setup state in frontend.');
+  appSource = appSource.replace(setupState, setupState + "\n  const [registrationEnabled, setRegistrationEnabled] = useState(false);\n  const [inviteCode, setInviteCode] = useState('');");
+
+  const statusEffect = "  useEffect(() => { api('/auth/setup-status').then(x => { setSetup(x.setupRequired); if (x.setupRequired) setMode('register'); }).catch(() => setError('Cannot reach the fitness server. Check the deployment configuration.')); }, []);";
+  const nextStatusEffect = [
+    "  useEffect(() => {",
+    "    api('/auth/setup-status')",
+    "      .then((x) => {",
+    "        setSetup(x.setupRequired);",
+    "        setRegistrationEnabled(Boolean(x.registrationEnabled));",
+    "        if (x.setupRequired) setMode('register');",
+    "      })",
+    "      .catch(() => setError('Cannot reach the fitness server. Check the deployment configuration.'));",
+    "  }, []);"
+  ].join("\n");
+  if (!appSource.includes(statusEffect)) throw new Error('Could not locate auth setup-status effect.');
+  appSource = appSource.replace(statusEffect, nextStatusEffect);
+
+  const submitBody = "body: JSON.stringify({ name, email, password })";
+  if (!appSource.includes(submitBody)) throw new Error('Could not locate registration request body.');
+  appSource = appSource.replace(submitBody, "body: JSON.stringify({ name, email, password, registrationCode: inviteCode })");
+
+  const headingCopy = "<div className=\"eyebrow muted\">{mode === 'register' ? 'PRIVATE ACCOUNT SETUP' : 'WELCOME BACK'}</div><h2>{mode === 'register' ? 'Create your space.' : 'Good to see you.'}</h2><p className=\"muted-copy\">{mode === 'register' ? 'This first account is reserved for the owner.' : 'Sign in to pick up where your last session ended.'}</p>";
+  const nextHeadingCopy = "<div className=\"eyebrow muted\">{mode === 'register' ? (setup ? 'OWNER ACCOUNT SETUP' : 'INVITED MEMBER REGISTRATION') : 'WELCOME BACK'}</div><h2>{mode === 'register' ? 'Create your space.' : 'Good to see you.'}</h2><p className=\"muted-copy\">{mode === 'register' ? (setup ? 'Create the owner account to finish setting up JARVIS.' : 'Your workouts, meals, reminders and progress stay private to your account.') : 'Sign in to pick up where your last session ended.'}</p>";
+  if (!appSource.includes(headingCopy)) throw new Error('Could not locate auth heading copy.');
+  appSource = appSource.replace(headingCopy, nextHeadingCopy);
+
+  const nameField = "{mode === 'register' && <Field label=\"Your name\"><input value={name} onChange={e=>setName(e.target.value)} placeholder=\"Aditya\" autoComplete=\"name\" required/></Field>}";
+  const fieldsWithCode = nameField + "\n        {mode === 'register' && !setup && <Field label=\"Family invitation code\"><input value={inviteCode} onChange={e=>setInviteCode(e.target.value)} placeholder=\"Enter your invitation code\" autoComplete=\"off\" minLength={24} required /></Field>}";
+  if (!appSource.includes(nameField)) throw new Error('Could not locate registration name field.');
+  appSource = appSource.replace(nameField, fieldsWithCode);
+
+  const switchBlock = "{!setup && <div className=\"auth-switch\">{mode === 'login' ? <>Need to set up the owner account? <button onClick={()=>setMode('register')}>Create account</button></> : <>Already have an account? <button onClick={()=>setMode('login')}>Sign in</button></>}</div>}";
+  const nextSwitchBlock = "{!setup && registrationEnabled && <div className=\"auth-switch\">{mode === 'login' ? <>Have a family invitation code? <button type=\"button\" onClick={()=>setMode('register')}>Create account</button></> : <>Already have an account? <button type=\"button\" onClick={()=>setMode('login')}>Sign in</button></>}</div>}";
+  if (!appSource.includes(switchBlock)) throw new Error('Could not locate auth mode switch.');
+  appSource = appSource.replace(switchBlock, nextSwitchBlock);
+
+  appSource = appSource.replace("function AuthScreen({ onAuth }) {", "function AuthScreen({ onAuth }) { // JARVIS_MULTI_USER_UI");
+  await writeFile(appPath, appSource, 'utf8');
+}
+
+console.log('Prepared multi-user invitation registration and per-user reminder delivery.');
+
 console.log('Prepared ' + files.length + ' application source files.');
