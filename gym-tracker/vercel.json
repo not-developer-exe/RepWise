@@ -1,5 +1,16 @@
 {
   "functions": {
-    "api/[...path].js": { "maxDuration": 30 }
+    "api/[...path].js": {
+      "maxDuration": 30
+    }
+  },
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "reminder-dispatch": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/push/dispatch",
+      "requestMethod": "POST",
+      "timezone": "Asia/Kolkata"
+    }
   }
 }
