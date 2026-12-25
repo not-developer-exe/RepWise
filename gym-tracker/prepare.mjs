@@ -62,7 +62,7 @@ if (!serverSource.includes('JARVIS_PUSH_DELIVERY_FIX')) {
 if (!serverSource.includes('JARVIS_MULTI_USER_AUTH')) {
   const importMarker = "import * as webpush from 'web-push';";
   if (!serverSource.includes(importMarker)) throw new Error('Missing server crypto import marker.');
-  serverSource = serverSource.replace(importMarker, importMarker + "\nimport { timingSafeEqual } from 'node:crypto';');
+  serverSource = serverSource.replace(importMarker, importMarker + "\nimport { timingSafeEqual } from 'node:crypto';");
 
   const registerStart = serverSource.indexOf("app.post('/api/auth/register'");
   const setupStart = serverSource.indexOf("app.get('/api/auth/setup-status'", registerStart);
