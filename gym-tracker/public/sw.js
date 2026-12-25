@@ -1,4 +1,4 @@
-const CACHE = 'jarvis-fitness-shell-v2';
+const CACHE = 'jarvis-fitness-shell-v3';
 self.addEventListener('install', event => event.waitUntil((async () => { const cache = await caches.open(CACHE); await cache.addAll(['/','/manifest.webmanifest','/icon.svg']); await self.skipWaiting(); })()));
 self.addEventListener('activate', event => event.waitUntil((async () => {
   const keys = await caches.keys();
@@ -20,7 +20,7 @@ self.addEventListener('push', event => {
     const visible = windows.find(client => client.visibilityState === 'visible');
     const notification = self.registration.showNotification(payload.title || 'JARVIS reminder', {
       body: payload.body || 'It is time for your scheduled routine.', icon: '/icon.svg', badge: '/icon.svg',
-      tag: payload.tag || 'jarvis-reminder', renotify: false, data: { url: payload.url || '/' }
+      tag: payload.tag || 'jarvis-reminder', renotify: false, vibrate: [250, 100, 250], timestamp: Date.now(), data: { url: payload.url || '/' }
     });
     if (visible) visible.postMessage({ type: 'JARVIS_REMINDER', payload });
     await notification;
