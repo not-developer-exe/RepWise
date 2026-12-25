@@ -1,0 +1,10 @@
+{
+  "name": "JARVIS Fitness",
+  "short_name": "JARVIS",
+  "description": "Your personal training and nutrition companion",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0c100d",
+  "theme_color": "#10130f",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
