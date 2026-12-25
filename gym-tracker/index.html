@@ -10,7 +10,18 @@
     <title>JARVIS Fitness | Performance OS</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot-fallback" role="status" aria-live="polite">
+        <div class="boot-mark">J</div><div class="boot-brand">JARVIS <span>/ FITNESS</span></div>
+        <p>Starting your performance workspace…</p><a href="/">Reload JARVIS</a>
+      </div>
+    </div>
+    <style>
+      #boot-fallback{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;background:#0d120e;color:#edf1e9;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:center}
+      #boot-fallback .boot-mark{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:#c4f05d;color:#172013;font-size:28px;font-weight:800}
+      #boot-fallback .boot-brand{font-weight:800;letter-spacing:.15em}#boot-fallback .boot-brand span{color:#94a48d;font-weight:500}
+      #boot-fallback p{color:#a2aea0;margin:0}#boot-fallback a{color:#c4f05d;text-decoration:none;font-weight:700;margin-top:8px}
+    </style>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
