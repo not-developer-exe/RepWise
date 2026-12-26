@@ -780,6 +780,51 @@ if (!mobileNavStyles.includes('JARVIS_WORKOUT_HISTORY_MOBILE_NAV_STYLES')) {
   }
 }
 
+
+// JARVIS_RECOVERY_PANEL_COPY_FIX: never leave a second workout prompt visible after logging.
+{
+  const appPath = 'src/App.jsx';
+  let app = await readFile(appPath, 'utf8');
+  if (!app.includes('JARVIS_RECOVERY_PANEL_COPY_FIX')) {
+    const homeStart = app.indexOf('function HomePage(');
+    const noteStart = app.indexOf('<strong>{nextAction}</strong><p>', homeStart);
+    if (noteStart >= 0) {
+      const noteEnd = app.indexOf('</p>', noteStart);
+      if (noteEnd > noteStart) {
+        const noteMarkup = '<strong>{nextAction}</strong><p>{todayWorkout ? ("You have already logged " + todayWorkout.title + " today. Prioritise a balanced meal, water, light mobility and sleep.") : latest ? ("Your last logged session: " + latest.title + ". Follow the plan that matches your recovery.") : "Log your first workout and JARVIS will learn your training history."}</p>';
+        app = app.slice(0, noteStart) + noteMarkup + app.slice(noteEnd + 4);
+      }
+    }
+
+    const trainStart = app.indexOf('function TrainPage(');
+    const nutritionStart = app.indexOf('function NutritionPage(', trainStart);
+    if (trainStart >= 0 && nutritionStart > trainStart) {
+      let train = app.slice(trainStart, nutritionStart);
+      const apostrophe = String.fromCharCode(39);
+      const oldLabel = '<div className="eyebrow muted">TODAY' + apostrophe + 'S WORKOUT</div><h3>{plan?.title || ' + apostrophe + 'Your suggested session' + apostrophe + '}</h3>';
+      const newLabel = '<div className="eyebrow muted">{todayWorkout ? "RECOVERY GUIDE" : "TODAY’S WORKOUT"}</div><h3>{todayWorkout ? "Recovery for today" : (plan?.title || "Your suggested session")}</h3>';
+      if (!train.includes(oldLabel)) throw new Error('Training screen today-workout heading not found.');
+      train = train.replace(oldLabel, newLabel);
+      train = train.replace('<span className="status-pill"><span className="live-dot"/> READY</span>', '<span className="status-pill">{todayWorkout ? "RECOVERY" : "READY"}</span>');
+
+      const cardioDetection = "/treadmill|elliptical|cross trainer/i";
+      train = train.replace(cardioDetection, "/treadmill|elliptical|cross trainer|stationary bike|bike/i");
+      app = app.slice(0, trainStart) + train + app.slice(nutritionStart);
+    }
+
+    const unsafeTimer = "useEffect(() => { if (!running) return undefined; const interval = window.setInterval(() => setRemaining((value) => { if (value <= 1) { window.clearInterval(interval); setRunning(false); return 0; } return value - 1; }), 1000); return () => window.clearInterval(interval); }, [running]);";
+    const safeTimer = "useEffect(() => { if (!running) return undefined; const interval = window.setInterval(() => setRemaining((value) => Math.max(0, value - 1)), 1000); return () => window.clearInterval(interval); }, [running]); useEffect(() => { if (remaining === 0) setRunning(false); }, [remaining]);";
+    if (!app.includes(unsafeTimer)) throw new Error('Rest timer interval not found.');
+    app = app.replace(unsafeTimer, safeTimer);
+    app = app.replace('function HomePage(', 'function HomePage(');
+    app = app.replace('function TrainingPlansPage({ token, onNavigate }) { // JARVIS_TRAINING_PLANS_UI', 'function TrainingPlansPage({ token, onNavigate }) { // JARVIS_TRAINING_PLANS_UI');
+    const insertion = 'function WorkoutProgression({ workouts }) {';
+    if (!app.includes(insertion)) throw new Error('Progression component not found for recovery copy marker.');
+    app = app.replace(insertion, '// JARVIS_RECOVERY_PANEL_COPY_FIX\n' + insertion);
+    await writeFile(appPath, app, 'utf8');
+  }
+}
+
 execFileSync(process.execPath, ['--check', 'server/app.js']);
 console.log('Validated generated JARVIS API syntax.');
 console.log('Prepared multi-user invitation registration and per-user reminder delivery.');
