@@ -235,18 +235,132 @@ if (!appSource.includes('JARVIS_MULTI_USER_UI')) {
   await writeFile(appPath, appSource, 'utf8');
 }
 
-// TEMP_HOME_TRACE: inspect home dashboard cards and shared metric card behavior.
-const homeSource = await readFile('src/App.jsx', 'utf8');
-for (const needle of ['function HomePage(', 'function MetricCard(', 'function MetricCard ', 'RECENT ACTIVITY', 'Training volume', 'training volume', 'recent progress', 'Recent progress', 'Lifetime volume', 'Session volume', 'function AppShell']) {
-  let at = -1;
-  let hits = 0;
-  while ((at = homeSource.indexOf(needle, at + 1)) >= 0 && hits < 2) {
-    const from = Math.max(0, at - 500);
-    const to = Math.min(homeSource.length, at + 9800);
-    console.log('TEMP_HOME_TRACE ' + needle + ' [' + hits + ']\\n' + homeSource.slice(from, to));
-    hits++;
-  }
+// JARVIS_WORKOUT_HISTORY_UI: detailed workout history and navigation entry.
+const historyAppPath = 'src/App.jsx';
+let historySource = await readFile(historyAppPath, 'utf8');
+if (!historySource.includes('JARVIS_WORKOUT_HISTORY_UI')) {
+  const oldNavEntry = "  { id: 'progress', label: 'Progress', icon: TrendingUp },\n  { id: 'equipment', label: 'My Gym', icon: PackageCheck },";
+  const newNavEntry = "  { id: 'progress', label: 'Progress', icon: TrendingUp },\n  { id: 'history', label: 'Workout History', icon: ClipboardList },\n  { id: 'equipment', label: 'My Gym', icon: PackageCheck },";
+  if (!historySource.includes(oldNavEntry)) throw new Error('Main navigation entry not found.');
+  historySource = historySource.replace(oldNavEntry, newNavEntry);
+
+  const oldIconMap = "progress: TrendingUp, equipment: PackageCheck";
+  if (!historySource.includes(oldIconMap)) throw new Error('Navigation icon map not found.');
+  historySource = historySource.replace(oldIconMap, "progress: TrendingUp, history: ClipboardList, equipment: PackageCheck");
+
+  const oldNavigate = "  const navigate = (id) => { setTab(id); setMobileMenu(false); };";
+  const newNavigate = [
+    "  const [selectedHistoryWorkoutId, setSelectedHistoryWorkoutId] = useState(null);",
+    "  const navigate = (id) => { if (id === 'history') setSelectedHistoryWorkoutId(null); setTab(id); setMobileMenu(false); };",
+    "  const openWorkoutHistory = (workoutId = null) => { setSelectedHistoryWorkoutId(workoutId || null); setTab('history'); setMobileMenu(false); };"
+  ].join("\n");
+  if (!historySource.includes(oldNavigate)) throw new Error('Navigation handler not found.');
+  historySource = historySource.replace(oldNavigate, newNavigate);
+
+  const oldHomeRoute = '<HomePage user={user} greeting={greeting} hasActiveWorkoutDraft={hasActiveWorkoutDraft} dashboard={dashboard} plan={plan} workouts={workouts} meals={meals} suggestions={suggestions} equipment={equipment} onNavigate={navigate} onRefresh={refresh}/>';
+  const newHomeRoute = '<HomePage user={user} greeting={greeting} hasActiveWorkoutDraft={hasActiveWorkoutDraft} dashboard={dashboard} plan={plan} workouts={workouts} meals={meals} suggestions={suggestions} equipment={equipment} onNavigate={navigate} onOpenHistory={openWorkoutHistory} onRefresh={refresh}/>';
+  if (!historySource.includes(oldHomeRoute)) throw new Error('Home page route not found.');
+  historySource = historySource.replace(oldHomeRoute,newHomeRoute);
+
+  const oldProgressRoute = "{tab==='progress' && <ProgressPage workouts={workouts} metrics={metrics} token={token} user={user} onRefresh={refresh} flash={flash}/>}"; 
+  const newProgressRoute = "{tab==='progress' && <ProgressPage workouts={workouts} metrics={metrics} token={token} user={user} onRefresh={refresh} flash={flash} onOpenHistory={openWorkoutHistory}/>} \n        {tab==='history' && <WorkoutHistoryPage workouts={workouts} selectedWorkoutId={selectedHistoryWorkoutId} onSelectWorkout={setSelectedHistoryWorkoutId} onNavigate={navigate}/>}"; 
+  if (!historySource.includes(oldProgressRoute)) throw new Error('Progress page route not found.');
+  historySource = historySource.replace(oldProgressRoute,newProgressRoute);
+
+  const oldHomeSignature = "function HomePage({ user, greeting, dashboard, plan, workouts, meals, suggestions, equipment, onNavigate, onRefresh, hasActiveWorkoutDraft }) {";
+  const newHomeSignature = "function HomePage({ user, greeting, dashboard, plan, workouts, meals, suggestions, equipment, onNavigate, onOpenHistory, onRefresh, hasActiveWorkoutDraft }) {";
+  if (!historySource.includes(oldHomeSignature)) throw new Error('HomePage signature not found.');
+  historySource = historySource.replace(oldHomeSignature,newHomeSignature);
+
+  const oldVolume = '<MetricCard label="Training volume" value={fmt(dashboard?.volume ?? 0)} unit=" kg" icon={Weight} change="Completed set volume"/>';
+  const newVolume = '<button type="button" className="metric-card-action" onClick={() => onOpenHistory()} aria-label="Open detailed workout history"><MetricCard label="Training volume" value={fmt(dashboard?.volume ?? 0)} unit=" kg" icon={Weight} change="Completed set volume"/></button>';
+  if (!historySource.includes(oldVolume)) throw new Error('Home training volume metric not found.');
+  historySource = historySource.replace(oldVolume,newVolume);
+
+  const oldViewAll = "<button className=\"text-link\" onClick={()=>onNavigate('progress')}>View all <ArrowRight size={14}/></button>";
+  const newViewAll = '<button className="text-link" onClick={()=>onOpenHistory()}>View all <ArrowRight size={14}/></button>';
+  if (!historySource.includes(oldViewAll)) throw new Error('Recent sessions View all button not found.');
+  historySource = historySource.replace(oldViewAll,newViewAll);
+
+  const oldRowOpen = '<div className="recent-row" key={w._id}>';
+  const newRowOpen = '<button type="button" className="recent-row recent-row-action" key={w._id} onClick={() => onOpenHistory(w._id)}>';
+  if (!historySource.includes(oldRowOpen)) throw new Error('Recent workout row not found.');
+  historySource = historySource.replace(oldRowOpen,newRowOpen);
+  const oldRowClose = '<div className="recent-volume">{fmt(w.volume)} <small>kg</small></div></div>)}</div>';
+  const newRowClose = '<div className="recent-volume">{fmt(w.volume)} <small>kg</small></div></button>)}</div>';
+  if (!historySource.includes(oldRowClose)) throw new Error('Recent workout row close not found.');
+  historySource = historySource.replace(oldRowClose,newRowClose);
+
+  const oldProgressSignature = "function ProgressPage({ workouts,metrics,token,user,onRefresh,flash }) {";
+  const newProgressSignature = "function ProgressPage({ workouts,metrics,token,user,onRefresh,flash,onOpenHistory }) {";
+  if (!historySource.includes(oldProgressSignature)) throw new Error('ProgressPage signature not found.');
+  historySource = historySource.replace(oldProgressSignature,newProgressSignature);
+
+  const oldLifetime = '<MetricCard label="Lifetime volume" value={`${fmt(volume)}`} unit=" kg" icon={Weight}/>';
+  const newLifetime = '<button type="button" className="metric-card-action" onClick={()=>onOpenHistory()} aria-label="Open detailed workout history"><MetricCard label="Lifetime volume" value={`${fmt(volume)}`} unit=" kg" icon={Weight}/></button>';
+  if (!historySource.includes(oldLifetime)) throw new Error('Lifetime volume metric not found.');
+  historySource = historySource.replace(oldLifetime,newLifetime);
+
+  const progressStart = historySource.indexOf('function EquipmentPage(');
+  if (progressStart < 0) throw new Error('EquipmentPage insertion point not found.');
+  const historyPage = String.raw`const workoutSessionVolume = (workout) => (workout?.exercises || []).reduce((total, exercise) => total + (exercise.sets || []).reduce((sum, set) => sum + (set.completed !== false ? (Number(set.weight) || 0) * (Number(set.reps) || 0) : 0), 0), 0);
+const workoutSetCount = (workout) => (workout?.exercises || []).reduce((total, exercise) => total + (exercise.sets || []).length, 0);
+const workoutCompletedSetCount = (workout) => (workout?.exercises || []).reduce((total, exercise) => total + (exercise.sets || []).filter((set) => set.completed !== false).length, 0);
+const workoutWeightText = (value) => Number(value ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+
+function WorkoutHistoryPage({workouts,selectedWorkoutId,onSelectWorkout,onNavigate}) {
+  const orderedWorkouts = useMemo(() => [...(workouts || [])].sort((a,b)=>new Date(b.date).getTime()-new Date(a.date).getTime()),[workouts]);
+  const selectedWorkout = orderedWorkouts.find(workout=>String(workout._id)===String(selectedWorkoutId)) || orderedWorkouts[0] || null;
+  const totalVolume = orderedWorkouts.reduce((total,workout)=>total+workoutSessionVolume(workout),0);
+  const totalSets = orderedWorkouts.reduce((total,workout)=>total+workoutSetCount(workout),0);
+  const completedSets = orderedWorkouts.reduce((total,workout)=>total+workoutCompletedSetCount(workout),0);
+  const exerciseVolume = (exercise) => (exercise.sets || []).reduce((total,set)=>total+(set.completed !== false ? (Number(set.weight)||0)*(Number(set.reps)||0) : 0),0);
+  const setCount = workoutSetCount(selectedWorkout);
+  const setDone = workoutCompletedSetCount(selectedWorkout);
+  return <>
+    <SectionHead eyebrow="EVERY SESSION, EVERY SET" title="Workout history" subtitle="Choose any workout to see exactly what you trained, the weight you used and every recorded set." action={<button type="button" className="btn ghost" onClick={()=>onNavigate('progress')}>Progress overview <ArrowRight size={14}/></button>}/>
+    <div className="history-stat-grid">
+      <div className="history-stat-card"><span>Sessions logged</span><strong>{orderedWorkouts.length}</strong></div>
+      <div className="history-stat-card"><span>Sets completed</span><strong>{fmt(completedSets)} <small>/ {fmt(totalSets)}</small></strong></div>
+      <div className="history-stat-card"><span>Completed volume</span><strong>{fmt(totalVolume)} <small>kg</small></strong></div>
+    </div>
+    {orderedWorkouts.length ? <div className="history-workout-layout">
+      <div className="panel history-workout-list-panel">
+        <div className="panel-head"><div><div className="eyebrow muted">YOUR SESSIONS</div><h3>Select a workout</h3></div><span className="count-badge">{orderedWorkouts.length}</span></div>
+        <div className="history-workout-list">{orderedWorkouts.map(workout=><button type="button" key={workout._id} className={selectedWorkout && String(selectedWorkout._id)===String(workout._id) ? 'history-workout-choice selected' : 'history-workout-choice'} onClick={()=>onSelectWorkout(workout._id)}>
+          <span className="history-workout-date">{new Date(workout.date).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</span>
+          <strong>{workout.title || 'Workout session'}</strong>
+          <span className="history-workout-meta">{workout.type || 'Training'} · {workout.exercises?.length || 0} exercises · {workout.durationMinutes || '—'} min</span>
+          <span className="history-workout-volume">{fmt(workoutSessionVolume(workout))} kg <ChevronRight size={14}/></span>
+        </button>)}</div>
+      </div>
+      {selectedWorkout ? <section className="history-workout-detail">
+        <div className="panel history-detail-heading">
+          <div className="history-detail-title-row"><div><div className="eyebrow muted">{new Date(selectedWorkout.date).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div><h2>{selectedWorkout.title || 'Workout session'}</h2><p>{selectedWorkout.type || 'Training'} · {selectedWorkout.durationMinutes || '—'} minutes{selectedWorkout.intensity ? ' · '+selectedWorkout.intensity+' intensity' : ''}{selectedWorkout.energy ? ' · '+selectedWorkout.energy+' energy' : ''}</p></div><span className="history-detail-icon"><Dumbbell size={22}/></span></div>
+          <div className="history-detail-stats"><div><span>Exercises</span><strong>{selectedWorkout.exercises?.length || 0}</strong></div><div><span>Completed sets</span><strong>{setDone} / {setCount}</strong></div><div><span>Session volume</span><strong>{fmt(workoutSessionVolume(selectedWorkout))} kg</strong></div></div>
+          {selectedWorkout.notes && <div className="history-session-notes"><strong>Session notes</strong><p>{selectedWorkout.notes}</p></div>}
+        </div>
+        <div className="history-exercise-list">{(selectedWorkout.exercises || []).map((exercise,exerciseIndex)=><section className="panel history-exercise-card" key={exercise._id || exercise.name || exerciseIndex}>
+          <div className="history-exercise-heading"><div><span className="history-exercise-index">{String(exerciseIndex+1).padStart(2,'0')}</span><h3>{exercise.name || 'Exercise'}</h3><p>{exercise.muscleGroup || 'Muscle group not recorded'} · {exercise.equipment || 'Equipment not recorded'}</p></div><div className="history-exercise-volume"><strong>{fmt(exerciseVolume(exercise))} kg</strong><small>completed volume</small></div></div>
+          <div className="history-set-table-scroll"><div className="history-set-table">
+            <div className="history-set-row history-set-row-heading"><span>Set</span><span>Type</span><span>Weight</span><span>Reps</span><span>RPE</span><span>Status</span><span>Volume</span></div>
+            {(exercise.sets || []).map((set,setIndex)=><div className="history-set-row" key={set._id || setIndex}>
+              <strong>{String(setIndex+1).padStart(2,'0')}</strong><span>{set.setType || 'Working'}</span><strong>{workoutWeightText(set.weight)} kg</strong><span>{fmt(set.reps)} reps</span><span>{set.rpe == null ? '—' : workoutWeightText(set.rpe)}</span><span className={'history-set-status '+(set.completed === true ? 'complete' : set.completed === false ? 'pending' : 'recorded')}>{set.completed === true ? 'Done' : set.completed === false ? 'Not marked' : 'Recorded'}</span><span>{set.completed !== false ? workoutWeightText((Number(set.weight)||0)*(Number(set.reps)||0))+' kg' : '—'}</span>
+            </div>)}
+          </div></div>
+        </section>)}</div>
+        <p className="history-volume-note">Set volume is calculated as weight × reps. Sets marked as not completed remain visible, but are excluded from completed training volume.</p>
+      </section> : null}
+    </div> : <div className="panel"><Empty message="No workouts have been recorded yet. Your sessions will appear here after you save a workout." action="Log your first workout" onClick={()=>onNavigate('train')}/></div>}
+  </>;
 }
+
+`;
+  historySource = historySource.slice(0, progressStart) + historyPage + '\n' + historySource.slice(progressStart);
+  historySource += '\n/* JARVIS_WORKOUT_HISTORY_STYLES */\n.history-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}.history-stat-card{padding:16px 18px;border:1px solid rgba(255,255,255,.09);border-radius:16px;background:rgba(255,255,255,.025);display:flex;flex-direction:column;gap:8px}.history-stat-card>span,.history-detail-stats span{color:var(--muted,#98a2b3);font-size:12px}.history-stat-card>strong{font-size:clamp(21px,3vw,28px);font-weight:700;font-variant-numeric:tabular-nums}.history-stat-card small{font-size:13px;color:var(--muted,#98a2b3);font-weight:500}.history-workout-layout{display:grid;grid-template-columns:minmax(245px,315px) minmax(0,1fr);gap:16px;align-items:start}.history-workout-list-panel{min-width:0;overflow:hidden}.history-workout-list{display:flex;flex-direction:column;gap:8px}.history-workout-choice{display:flex;flex-direction:column;align-items:flex-start;gap:5px;width:100%;padding:13px 14px;border:1px solid transparent;border-radius:12px;background:rgba(255,255,255,.025);color:inherit;text-align:left;cursor:pointer}.history-workout-choice.selected{border-color:var(--accent,#a3e635);background:rgba(163,230,53,.075)}.history-workout-date,.history-workout-meta{font-size:11px;color:var(--muted,#98a2b3)}.history-workout-choice>strong{font-size:14px}.history-workout-meta{line-height:1.5}.history-workout-volume{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:3px;font-size:12px;font-weight:650}.history-workout-detail{display:flex;flex-direction:column;gap:14px;min-width:0}.history-detail-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.history-detail-title-row h2{margin:5px 0;font-size:clamp(20px,3vw,28px)}.history-detail-title-row p,.history-session-notes p{margin:0;color:var(--muted,#98a2b3);font-size:12px;line-height:1.6}.history-detail-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:13px;background:rgba(163,230,53,.09);color:var(--accent,#a3e635)}.history-detail-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}.history-detail-stats>div{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:12px;background:rgba(255,255,255,.035)}.history-detail-stats strong{font-size:16px;font-variant-numeric:tabular-nums}.history-session-notes{margin-top:14px;padding-top:13px;border-top:1px solid rgba(255,255,255,.08)}.history-session-notes strong{display:block;margin-bottom:5px;font-size:12px}.history-exercise-list{display:flex;flex-direction:column;gap:12px;min-width:0}.history-exercise-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}.history-exercise-heading>div:first-child{min-width:0;position:relative;padding-left:36px}.history-exercise-heading h3{margin:0 0 4px;font-size:15px}.history-exercise-heading p{margin:0;color:var(--muted,#98a2b3);font-size:11px}.history-exercise-index{position:absolute;left:0;top:0;color:var(--accent,#a3e635);font-size:12px;font-weight:700}.history-exercise-volume{display:flex;flex-direction:column;align-items:flex-end;gap:4px;white-space:nowrap}.history-exercise-volume strong{font-size:14px}.history-exercise-volume small{font-size:10px;color:var(--muted,#98a2b3)}.history-set-table-scroll{width:100%;overflow-x:auto}.history-set-table{min-width:620px}.history-set-row{display:grid;grid-template-columns:42px 1.05fr 1fr .8fr .55fr .95fr 1fr;gap:8px;align-items:center;min-height:42px;padding:8px 10px;border-top:1px solid rgba(255,255,255,.055);font-size:11px;font-variant-numeric:tabular-nums}.history-set-row-heading{min-height:32px;border-top:0;color:var(--muted,#98a2b3);font-size:10px;font-weight:650;text-transform:uppercase}.history-set-status{display:inline-flex;align-items:center;width:max-content;max-width:100%;padding:4px 7px;border-radius:99px;font-size:10px;font-weight:650}.history-set-status.complete{background:rgba(163,230,53,.1);color:var(--accent,#a3e635)}.history-set-status.pending{background:rgba(255,255,255,.06);color:var(--muted,#98a2b3)}.history-set-status.recorded{background:rgba(96,165,250,.1);color:#93c5fd}.history-volume-note{color:var(--muted,#98a2b3);font-size:11px;line-height:1.6}.metric-card-action{display:block;width:100%;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;border-radius:16px}.recent-row-action,.history-row-action{width:100%;border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}.recent-row-action:focus-visible,.history-row-action:focus-visible,.metric-card-action:focus-visible,.history-workout-choice:focus-visible{outline:2px solid var(--accent,#a3e635);outline-offset:3px}.history-progress-actions{display:flex;gap:10px;flex-wrap:wrap}@media(max-width:980px){.history-workout-layout{grid-template-columns:1fr}.history-workout-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:620px){.history-stat-grid{grid-template-columns:1fr 1fr}.history-detail-stats{grid-template-columns:1fr 1fr}.history-workout-list{grid-template-columns:1fr}.history-progress-actions{width:100%}.history-exercise-volume strong{font-size:12px}}';
+  await writeFile(historyStylePath,'historyStyles','utf8');
+}
+
 execFileSync(process.execPath, ['--check', 'server/app.js']);
 console.log('Validated generated JARVIS API syntax.');
 console.log('Prepared multi-user invitation registration and per-user reminder delivery.');
