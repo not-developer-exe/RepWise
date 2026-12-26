@@ -15,6 +15,10 @@ for (const [source, destination] of files) {
   await pipeline(createReadStream(source), createBrotliDecompress(), createWriteStream(destination));
 }
 
+// JARVIS_WORKOUT_COMPLETION_FIX: new sets start pending; Done marks them complete.
+const workoutAppPath = 'src/App.jsx';
+let workoutAppSource = await readFile(workoutAppPath, 'utf8');
+
 // Temporary mobile navigation inspection for the next preview build.
 const mobileNavDebugTokens = ['mobileMenu', 'mobile-nav', 'mobileNav', 'bottom-nav', 'bottomNav', 'nav-item', 'iconFor', 'NAV.map'];
 for (const token of mobileNavDebugTokens) {
@@ -26,10 +30,6 @@ for (const token of mobileNavDebugTokens) {
     matches++;
   }
 }
-
-// JARVIS_WORKOUT_COMPLETION_FIX: new sets start pending; Done marks them complete.
-const workoutAppPath = 'src/App.jsx';
-let workoutAppSource = await readFile(workoutAppPath, 'utf8');
 if (!workoutAppSource.includes('JARVIS_WORKOUT_COMPLETION_FIX')) {
   const oldMakeSet = "const makeSet = (weight = 0, reps = 10, setType = 'Working') => ({ setType, weight: Number(weight) || 0, reps: Number(reps) || 0, rpe: '', completed: true });";
   const newMakeSet = "const makeSet = (weight = 0, reps = 10, setType = 'Working') => ({ setType, weight: Number(weight) || 0, reps: Number(reps) || 0, rpe: '', completed: false }); // JARVIS_WORKOUT_COMPLETION_FIX";
