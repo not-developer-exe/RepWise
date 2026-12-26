@@ -628,6 +628,158 @@ if (!mobileNavStyles.includes('JARVIS_WORKOUT_HISTORY_MOBILE_NAV_STYLES')) {
 }
 
 
+
+// JARVIS_TRAINING_PLANS: saved, user-scoped weekly programmes and day-to-logger loading.
+{
+  const planAppPath = 'src/App.jsx';
+  let planAppSource = await readFile(planAppPath, 'utf8');
+  if (!planAppSource.includes('JARVIS_TRAINING_PLANS_UI')) {
+    const oldNav = "  { id: 'history', label: 'Workout History', icon: ClipboardList },\n  { id: 'equipment', label: 'My Gym', icon: PackageCheck },";
+    const newNav = "  { id: 'history', label: 'Workout History', icon: ClipboardList },\n  { id: 'plans', label: 'Training Plans', icon: CalendarDays },\n  { id: 'equipment', label: 'My Gym', icon: PackageCheck },";
+    if (!planAppSource.includes(oldNav)) throw new Error('Training plan navigation insertion point not found.');
+    planAppSource = planAppSource.replace(oldNav, newNav);
+    const oldIconMap = 'history: ClipboardList, equipment: PackageCheck';
+    if (!planAppSource.includes(oldIconMap)) throw new Error('Training plan icon map insertion point not found.');
+    planAppSource = planAppSource.replace(oldIconMap, 'history: ClipboardList, plans: CalendarDays, equipment: PackageCheck');
+    const iconImport = planAppSource.match(/import\s*\{([^}]+)\}\s*from\s*['"]lucide-react['"]/);
+    if (!iconImport) throw new Error('Lucide icon import not found for Training Plans.');
+    if (!iconImport[1].includes('CalendarDays')) planAppSource = planAppSource.replace(iconImport[0], iconImport[0].replace('{', '{ CalendarDays,'));
+
+    const historyRoute = "{tab==='history' && <WorkoutHistoryPage workouts={workouts} selectedWorkoutId={selectedHistoryWorkoutId} onSelectWorkout={setSelectedHistoryWorkoutId} onNavigate={navigate}/>}"; 
+    if (!planAppSource.includes(historyRoute)) throw new Error('Workout history route not found.');
+    planAppSource = planAppSource.replace(historyRoute, historyRoute + "\n        {tab==='plans' && <TrainingPlansPage token={token} onNavigate={navigate}/>}");
+
+    const planComponent = [
+      'const TRAINING_PLAN_TEMPLATES = [',
+      '  { name: "5-Day Hybrid", description: "Three strength sessions and two conditioning or mobility days.", schedule: [',
+      '    { day: "Monday", focus: "Upper body strength", exercises: [{ name: "Dumbbell bench press", muscleGroup: "Chest", equipment: "Dumbbell", sets: 3, reps: "8–10" }, { name: "Lat pulldown", muscleGroup: "Back", equipment: "Machine", sets: 3, reps: "8–12" }, { name: "Shoulder press", muscleGroup: "Shoulders", equipment: "Machine", sets: 3, reps: "8–10" }, { name: "Triceps rope pushdown", muscleGroup: "Triceps", equipment: "Cable", sets: 2, reps: "10–12" }] },',
+      '    { day: "Tuesday", focus: "Conditioning", exercises: [{ name: "Incline treadmill walk", muscleGroup: "Cardio", equipment: "Treadmill", trackingMode: "cardio", durationMinutes: 20, caloriesBurned: 0 }, { name: "Elliptical cross trainer", muscleGroup: "Cardio", equipment: "Elliptical cross trainer", trackingMode: "cardio", durationMinutes: 10, caloriesBurned: 0 }] },',
+      '    { day: "Wednesday", focus: "Lower body strength", exercises: [{ name: "Leg press", muscleGroup: "Quadriceps", equipment: "Machine", sets: 3, reps: "8–12" }, { name: "Romanian deadlift", muscleGroup: "Hamstrings", equipment: "Dumbbell", sets: 3, reps: "8–10" }, { name: "Leg curl", muscleGroup: "Hamstrings", equipment: "Machine", sets: 3, reps: "10–12" }, { name: "Calf raise", muscleGroup: "Calves", equipment: "Machine", sets: 3, reps: "12–15" }] },',
+      '    { day: "Thursday", focus: "Mobility and easy cardio", exercises: [{ name: "Easy elliptical session", muscleGroup: "Cardio", equipment: "Elliptical cross trainer", trackingMode: "cardio", durationMinutes: 15, caloriesBurned: 0 }, { name: "Hip mobility flow", muscleGroup: "Mobility", equipment: "Bodyweight", sets: 2, reps: "8–10" }, { name: "Dead bug", muscleGroup: "Core", equipment: "Bodyweight", sets: 3, reps: "10–12" }] },',
+      '    { day: "Friday", focus: "Full body strength", exercises: [{ name: "Goblet squat", muscleGroup: "Quadriceps", equipment: "Dumbbell", sets: 3, reps: "8–12" }, { name: "Dumbbell bench press", muscleGroup: "Chest", equipment: "Dumbbell", sets: 3, reps: "8–10" }, { name: "Seated cable row", muscleGroup: "Back", equipment: "Cable", sets: 3, reps: "8–12" }, { name: "Pallof press", muscleGroup: "Core", equipment: "Cable", sets: 2, reps: "10–12" }] }',
+      '  ] },',
+      '  { name: "4-Day Upper / Lower", description: "A balanced four-day strength split with recovery between sessions.", schedule: [',
+      '    { day: "Monday", focus: "Upper A", exercises: [{ name: "Dumbbell bench press", muscleGroup: "Chest", equipment: "Dumbbell", sets: 3, reps: "8–10" }, { name: "Lat pulldown", muscleGroup: "Back", equipment: "Machine", sets: 3, reps: "8–12" }, { name: "Lateral raise", muscleGroup: "Shoulders", equipment: "Dumbbell", sets: 3, reps: "12–15" }] },',
+      '    { day: "Tuesday", focus: "Lower A", exercises: [{ name: "Leg press", muscleGroup: "Quadriceps", equipment: "Machine", sets: 3, reps: "8–12" }, { name: "Romanian deadlift", muscleGroup: "Hamstrings", equipment: "Barbell", sets: 3, reps: "8–10" }, { name: "Calf raise", muscleGroup: "Calves", equipment: "Machine", sets: 3, reps: "12–15" }] },',
+      '    { day: "Thursday", focus: "Upper B", exercises: [{ name: "Incline dumbbell press", muscleGroup: "Chest", equipment: "Dumbbell", sets: 3, reps: "8–12" }, { name: "Seated cable row", muscleGroup: "Back", equipment: "Cable", sets: 3, reps: "8–12" }, { name: "Dumbbell curl", muscleGroup: "Biceps", equipment: "Dumbbell", sets: 3, reps: "10–12" }] },',
+      '    { day: "Friday", focus: "Lower B", exercises: [{ name: "Goblet squat", muscleGroup: "Quadriceps", equipment: "Dumbbell", sets: 3, reps: "8–12" }, { name: "Leg curl", muscleGroup: "Hamstrings", equipment: "Machine", sets: 3, reps: "10–12" }, { name: "Hip mobility flow", muscleGroup: "Mobility", equipment: "Bodyweight", sets: 2, reps: "8–10" }] }',
+      '  ] },',
+      '  { name: "3-Day Full Body", description: "Three full-body workouts for a flexible weekly schedule.", schedule: [',
+      '    { day: "Monday", focus: "Full body A", exercises: [{ name: "Goblet squat", muscleGroup: "Quadriceps", equipment: "Dumbbell", sets: 3, reps: "8–12" }, { name: "Dumbbell bench press", muscleGroup: "Chest", equipment: "Dumbbell", sets: 3, reps: "8–10" }, { name: "Lat pulldown", muscleGroup: "Back", equipment: "Machine", sets: 3, reps: "8–12" }] },',
+      '    { day: "Wednesday", focus: "Full body B", exercises: [{ name: "Leg press", muscleGroup: "Quadriceps", equipment: "Machine", sets: 3, reps: "8–12" }, { name: "Shoulder press", muscleGroup: "Shoulders", equipment: "Machine", sets: 3, reps: "8–10" }, { name: "Seated cable row", muscleGroup: "Back", equipment: "Cable", sets: 3, reps: "8–12" }] },',
+      '    { day: "Friday", focus: "Full body C", exercises: [{ name: "Romanian deadlift", muscleGroup: "Hamstrings", equipment: "Dumbbell", sets: 3, reps: "8–10" }, { name: "Incline dumbbell press", muscleGroup: "Chest", equipment: "Dumbbell", sets: 3, reps: "8–12" }, { name: "Pallof press", muscleGroup: "Core", equipment: "Cable", sets: 3, reps: "10–12" }] }',
+      '  ] }',
+      '];',
+      '',
+      'function TrainingPlansPage({ token, onNavigate }) {',
+      '  const [plans, setPlans] = useState([]); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [message, setMessage] = useState("");',
+      '  const loadPlans = async () => { setLoading(true); try { const result = await api("/training-plans", token); setPlans(result.plans || []); } catch (error) { setMessage(error.message || "Could not load your plans."); } finally { setLoading(false); } };',
+      '  useEffect(() => { loadPlans(); }, [token]);',
+      '  const saveTemplate = async (template) => { setBusy(true); try { await api("/training-plans", token, { method: "POST", body: JSON.stringify(template) }); await loadPlans(); setMessage(template.name + " saved to your plans."); } catch (error) { setMessage(error.message || "Could not save this plan."); } finally { setBusy(false); } };',
+      '  const activatePlan = async (plan) => { setBusy(true); try { await api("/training-plans/" + plan._id + "/activate", token, { method: "PATCH" }); await loadPlans(); } catch (error) { setMessage(error.message || "Could not activate this plan."); } finally { setBusy(false); } };',
+      '  const deletePlan = async (plan) => { if (!window.confirm("Delete " + plan.name + "? Workout history will remain unchanged.")) return; setBusy(true); try { await api("/training-plans/" + plan._id, token, { method: "DELETE" }); await loadPlans(); } catch (error) { setMessage(error.message || "Could not delete this plan."); } finally { setBusy(false); } };',
+      '  const startDay = (plan, day) => { const key = "jf_plan_to_load_" + String(token || "").slice(-16); localStorage.setItem(key, JSON.stringify({ title: plan.name + " · " + day.day + " · " + day.focus, type: day.focus, exercises: day.exercises || [] })); onNavigate("train"); };',
+      '  return <><SectionHead eyebrow="PLAN YOUR TRAINING" title="Training plans" subtitle="Save a weekly structure, activate the programme you are following and load any day straight into the workout logger."/>',
+      '    {message && <div className="plan-message" role="status">{message}</div>}',
+      '    <section className="panel training-template-panel"><div className="panel-head"><div><div className="eyebrow muted">START WITH A STRUCTURE</div><h3>Plan templates</h3></div><span className="count-badge">{TRAINING_PLAN_TEMPLATES.length} templates</span></div><div className="training-template-grid">{TRAINING_PLAN_TEMPLATES.map((template) => <article className="training-template-card" key={template.name}><div className="eyebrow muted">{template.schedule.length} TRAINING DAYS</div><h4>{template.name}</h4><p>{template.description}</p><div className="training-plan-focuses">{template.schedule.map((day) => <span key={day.day}>{day.day.slice(0, 3)} · {day.focus}</span>)}</div><button type="button" className="btn primary small" disabled={busy} onClick={() => saveTemplate(template)}>Save this plan</button></article>)}</div></section>',
+      '    <section className="training-saved-plans"><div className="panel-head"><div><div className="eyebrow muted">YOUR PROGRAMMES</div><h3>Saved training plans</h3></div><span className="count-badge">{plans.length}</span></div>',
+      '      {loading ? <div className="panel"><p className="muted-copy">Loading your plans…</p></div> : !plans.length ? <div className="panel"><p className="muted-copy">No saved plans yet. Choose a template above to create your first weekly programme.</p></div> : plans.map((plan) => <article className="panel saved-training-plan" key={plan._id}><div className="saved-plan-heading"><div><div className="eyebrow muted">{plan.schedule?.length || 0} TRAINING DAYS</div><h3>{plan.name}</h3><p>{plan.description}</p></div><div className="saved-plan-actions">{plan.active && <span className="status-pill">ACTIVE</span>}<button type="button" className="btn ghost small" disabled={busy || plan.active} onClick={() => activatePlan(plan)}>{plan.active ? "Active plan" : "Activate"}</button><button type="button" className="icon-btn danger" aria-label={"Delete " + plan.name} disabled={busy} onClick={() => deletePlan(plan)}>×</button></div></div>',
+      '        <div className="training-plan-day-grid">{(plan.schedule || []).map((day, index) => <div className="training-plan-day" key={day.day + index}><div><span>{day.day}</span><strong>{day.focus}</strong><small>{day.exercises?.length || 0} exercises</small></div><div className="training-plan-exercises">{(day.exercises || []).map((exercise, i) => <span key={exercise.name + i}>{exercise.name}{exercise.trackingMode === "cardio" ? " · " + exercise.durationMinutes + " min" : " · " + exercise.sets + " × " + exercise.reps}</span>)}</div><button type="button" className="btn primary small" onClick={() => startDay(plan, day)}>Start this day <ArrowRight size={14}/></button></div>)}</div></article>)}',
+      '    </section></>;',
+      '}'
+    ].join('\n');
+    const equipmentAnchor = 'function EquipmentPage(';
+    if (!planAppSource.includes(equipmentAnchor)) throw new Error('Training plans component insertion point not found.');
+    planAppSource = planAppSource.replace(equipmentAnchor, planComponent + '\n\n' + equipmentAnchor);
+
+    // Add an effect that receives the selected plan day after navigating into the logger.
+    const trainStart = planAppSource.indexOf('function TrainPage(');
+    const nutritionStart = planAppSource.indexOf('function NutritionPage(', trainStart);
+    if (trainStart < 0 || nutritionStart < 0) throw new Error('TrainPage boundaries not found for selected plan loading.');
+    let trainSource = planAppSource.slice(trainStart, nutritionStart);
+    const repsLine = "  const repsFromPlan = (value) => { const match = String(value ?? '').match(/\\d+/); return match ? Number(match[0]) : 10; };";
+    if (!trainSource.includes(repsLine)) throw new Error('Plan rep conversion helper not found.');
+    const planLoadEffect = [
+      repsLine,
+      '  const pendingPlanKey = "jf_plan_to_load_" + String(token || "").slice(-16);',
+      '  useEffect(() => {',
+      '    try {',
+      '      const pending = JSON.parse(localStorage.getItem(pendingPlanKey) || "null");',
+      '      if (!pending || !Array.isArray(pending.exercises)) return;',
+      '      setTitle(pending.title || "Training plan session"); setType(pending.type || "Strength");',
+      '      setExercises(pending.exercises.map((item) => isCardioExercise(item) ? ({ name: item.name, muscleGroup: "Cardio", equipment: item.equipment, trackingMode: "cardio", durationMinutes: Number(item.durationMinutes) || 20, caloriesBurned: Number(item.caloriesBurned) || 0, sets: [] }) : ({ name: item.name, muscleGroup: item.muscleGroup || "Full body", equipment: item.equipment || "Other", trackingMode: "strength", sets: Array.from({ length: Math.max(1, Math.min(12, Number(item.sets) || 3)) }, () => makeSet(0, repsFromPlan(item.reps))) })));',
+      '      setForm(true); setDraftRestored(false); localStorage.removeItem(pendingPlanKey);',
+      '    } catch (error) { console.warn("Could not load the selected training plan day:", error); }',
+      '  }, [pendingPlanKey]);'
+    ].join('\n');
+    trainSource = trainSource.replace(repsLine, planLoadEffect);
+
+    // Let the user enter actual machine readings for cardio exercises loaded from a plan.
+    const oldCardioSummary = '<div className="cardio-log-summary"><div><strong>{item.durationMinutes}</strong><span>minutes</span></div><div><strong>{item.caloriesBurned}</strong><span>kcal burned</span></div></div>';
+    const newCardioSummary = '<div className="cardio-log-summary"><Field label="Duration (minutes)"><input type="number" min="1" max="600" value={item.durationMinutes} onChange={(event) => setExercises((previous) => previous.map((entry, index) => index === exerciseIndex ? { ...entry, durationMinutes: event.target.value } : entry))}/></Field><Field label="Calories burned (kcal)"><input type="number" min="1" max="3000" value={item.caloriesBurned} onChange={(event) => setExercises((previous) => previous.map((entry, index) => index === exerciseIndex ? { ...entry, caloriesBurned: event.target.value } : entry))} placeholder="Enter machine reading"/></Field></div>';
+    if (!trainSource.includes(oldCardioSummary)) throw new Error('Cardio summary edit fields not found for plan import.');
+    trainSource = trainSource.replace(oldCardioSummary, newCardioSummary);
+    planAppSource = planAppSource.slice(0, trainStart) + trainSource + planAppSource.slice(nutritionStart);
+    planAppSource = planAppSource.replace('function TrainingPlansPage({ token, onNavigate }) {', 'function TrainingPlansPage({ token, onNavigate }) { // JARVIS_TRAINING_PLANS_UI');
+    await writeFile(planAppPath, planAppSource, 'utf8');
+  }
+
+  const planStylePath = 'src/styles.css';
+  let planStyles = await readFile(planStylePath, 'utf8');
+  if (!planStyles.includes('JARVIS_TRAINING_PLANS_STYLES')) {
+    planStyles += '\n/* JARVIS_TRAINING_PLANS_STYLES */\n.plan-message{margin-bottom:14px;padding:11px 13px;border-radius:10px;background:rgba(163,230,53,.08);color:var(--accent,#a3e635);font-size:12px}.training-template-panel,.training-saved-plans{margin-bottom:18px}.training-template-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.training-template-card{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid rgba(255,255,255,.09);border-radius:14px;background:rgba(255,255,255,.025)}.training-template-card h4{margin:0;font-size:16px}.training-template-card p{min-height:38px;margin:0;color:var(--muted,#98a2b3);font-size:11px;line-height:1.5}.training-plan-focuses{display:flex;flex-direction:column;gap:5px;flex:1;margin:4px 0 8px}.training-plan-focuses span{font-size:10px;color:var(--muted,#98a2b3)}.saved-training-plan{margin-top:12px}.saved-plan-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.saved-plan-heading h3{margin:4px 0;font-size:18px}.saved-plan-heading p{margin:0;color:var(--muted,#98a2b3);font-size:11px}.saved-plan-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.training-plan-day-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}.training-plan-day{display:flex;flex-direction:column;gap:10px;padding:13px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(255,255,255,.02)}.training-plan-day>div:first-child{display:grid;grid-template-columns:1fr auto;gap:4px}.training-plan-day>div:first-child span{font-size:10px;color:var(--muted,#98a2b3)}.training-plan-day>div:first-child strong{grid-column:1/-1;font-size:13px}.training-plan-day>div:first-child small{grid-column:2;grid-row:1;font-size:10px;color:var(--muted,#98a2b3)}.training-plan-exercises{display:flex;flex-direction:column;gap:5px;flex:1}.training-plan-exercises span{font-size:10px;color:var(--muted,#98a2b3)}@media(max-width:900px){.training-template-grid{grid-template-columns:1fr 1fr}}@media(max-width:620px){.training-template-grid,.training-plan-day-grid{grid-template-columns:1fr}.saved-plan-heading{flex-direction:column}}';
+    await writeFile(planStylePath, planStyles, 'utf8');
+  }
+}
+
+{
+  if (!serverSource.includes('JARVIS_TRAINING_PLANS_API')) {
+    const planAnchor = "app.get('/api/plan/today'";
+    const planIndex = serverSource.indexOf(planAnchor);
+    if (planIndex < 0) throw new Error('Daily plan API route not found for Training Plans insertion.');
+    const trainingPlanRoutes = [
+      '// JARVIS_TRAINING_PLANS_API: authenticated and account-scoped training plan library.',
+      'const trainingPlanSchema = new mongoose.Schema({',
+      '  user: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true, required: true },',
+      '  name: { type: String, required: true, trim: true, maxlength: 80 },',
+      '  description: { type: String, trim: true, maxlength: 300, default: "" },',
+      '  schedule: { type: [mongoose.Schema.Types.Mixed], default: [] },',
+      '  active: { type: Boolean, default: false }',
+      '}, { timestamps: true });',
+      'const TrainingPlan = mongoose.models.TrainingPlan || mongoose.model("TrainingPlan", trainingPlanSchema);',
+      'const normalizeTrainingPlanSchedule = (value) => (Array.isArray(value) ? value.slice(0, 7) : []).map((day, index) => ({',
+      '  day: String(day.day || ("Day " + (index + 1))).trim().slice(0, 24),',
+      '  focus: String(day.focus || "Training").trim().slice(0, 80),',
+      '  exercises: (Array.isArray(day.exercises) ? day.exercises : []).slice(0, 15).map((exercise) => ({',
+      '    name: String(exercise.name || "").trim().slice(0, 80),',
+      '    muscleGroup: String(exercise.muscleGroup || "Full body").trim().slice(0, 40),',
+      '    equipment: String(exercise.equipment || "Other").trim().slice(0, 40),',
+      '    trackingMode: exercise.trackingMode === "cardio" ? "cardio" : "strength",',
+      '    durationMinutes: Math.max(0, Math.min(600, Number(exercise.durationMinutes) || 0)),',
+      '    caloriesBurned: Math.max(0, Math.min(3000, Number(exercise.caloriesBurned) || 0)),',
+      '    sets: Math.max(1, Math.min(12, Number(exercise.sets) || 3)),',
+      '    reps: String(exercise.reps || "8–12").trim().slice(0, 20)',
+      '  }))',
+      '}));',
+      'app.get("/api/training-plans", async (req, res) => { const plans = await TrainingPlan.find({ user: req.user._id }).sort({ updatedAt: -1 }).lean(); res.json({ plans }); });',
+      'app.post("/api/training-plans", async (req, res) => {',
+      '  const body = req.body || {}; const name = String(body.name || "").trim().slice(0, 80); const schedule = normalizeTrainingPlanSchedule(body.schedule);',
+      '  if (!name || !schedule.length || schedule.some((day) => !day.exercises.length || day.exercises.some((exercise) => !exercise.name))) return res.status(400).json({ message: "A plan needs a name and at least one named exercise on each scheduled day." });',
+      '  const plan = await TrainingPlan.create({ user: req.user._id, name, description: String(body.description || "").slice(0, 300), schedule }); res.status(201).json({ plan });',
+      '});',
+      'app.patch("/api/training-plans/:id/activate", async (req, res) => {',
+      '  const plan = await TrainingPlan.findOne({ _id: req.params.id, user: req.user._id }); if (!plan) return res.status(404).json({ message: "Training plan not found." });',
+      '  await TrainingPlan.updateMany({ user: req.user._id }, { $set: { active: false } }); plan.active = true; await plan.save(); res.json({ plan });',
+      '});',
+      'app.delete("/api/training-plans/:id", async (req, res) => { const result = await TrainingPlan.deleteOne({ _id: req.params.id, user: req.user._id }); res.json({ deleted: result.deletedCount === 1 }); });',
+      ''
+    ].join('\n');
+    serverSource = serverSource.slice(0, planIndex) + trainingPlanRoutes + '\n' + serverSource.slice(planIndex);
+    serverSource = serverSource.replace('const TrainingPlan = mongoose.models.TrainingPlan || mongoose.model("TrainingPlan", trainingPlanSchema);', 'const TrainingPlan = mongoose.models.TrainingPlan || mongoose.model("TrainingPlan", trainingPlanSchema); // JARVIS_TRAINING_PLANS_API');
+    await writeFile(serverPath, serverSource, 'utf8');
+  }
+}
+
 execFileSync(process.execPath, ['--check', 'server/app.js']);
 console.log('Validated generated JARVIS API syntax.');
 console.log('Prepared multi-user invitation registration and per-user reminder delivery.');
