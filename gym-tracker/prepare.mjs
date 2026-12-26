@@ -16,9 +16,9 @@ for (const [source, destination] of files) {
 
 // Make Android web-push delivery urgent and give users a real OS-level test
 // notification when they enable background alerts on a device.
-// TEMP_WORKOUT_TRACE: inspect workout state, update and save handlers in a preview build.
+// TEMP_WORKOUT_TRACE: inspect set initialization and autosave restoration in preview.
 const debugAppSource = await readFile('src/App.jsx', 'utf8');
-for (const needle of ['const updateSet', 'const save =', 'function save', 'const makeSet', 'const addExercise', 'const addSet', 'const [exercises', 'completed: Boolean(set.completed)', 'const volumeOf', 'useEffect(() => {']) {
+for (const needle of ['function makeSet', 'const makeSet', 'makeSet =', 'const [exercises, setExercises]', 'const draftKey', 'draftKey =', 'completed: false', 'completed: true', 'completed:', 'set.completed', 'setExercises(JSON.parse', 'JSON.parse(localStorage']) {
   let at = -1;
   let hits = 0;
   while ((at = debugAppSource.indexOf(needle, at + 1)) >= 0 && hits < 4) {
