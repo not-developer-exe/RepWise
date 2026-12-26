@@ -830,3 +830,159 @@ console.log('Validated generated JARVIS API syntax.');
 console.log('Prepared multi-user invitation registration and per-user reminder delivery.');
 
 console.log('Prepared ' + files.length + ' application source files.');
+
+
+// JARVIS_WORKOUT_SHARE_PDF: one-page local PDF export and native file sharing.
+{
+  const appPath = 'src/App.jsx';
+  let app = await readFile(appPath, 'utf8');
+  if (!app.includes('JARVIS_WORKOUT_SHARE_PDF')) {
+    const helper = String.raw`
+// JARVIS_WORKOUT_SHARE_PDF
+function buildWorkoutSessionPdf(workout) {
+  const W = 842, H = 595, ops = [];
+  const clean = (v) => String(v ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, ' ').replace(/\s+/g, ' ').trim();
+  const esc = (v) => clean(v).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  const rgb = (c) => c.map(v => (v / 255).toFixed(3)).join(' ');
+  const rect = (x,t,w,h,fill,stroke) => {
+    const y = H - t - h;
+    if (fill) ops.push('q '+rgb(fill)+' rg '+x+' '+y+' '+w+' '+h+' re f Q');
+    if (stroke) ops.push('q '+rgb(stroke)+' RG 0.8 w '+x+' '+y+' '+w+' '+h+' re S Q');
+  };
+  const txt = (x,t,size,value,color=[27,37,52],bold=false) => {
+    ops.push('BT /'+(bold?'F2':'F1')+' '+size.toFixed(2)+' Tf '+rgb(color)+' rg '+x.toFixed(2)+' '+(H-t-size).toFixed(2)+' Td ('+esc(value)+') Tj ET');
+  };
+  const rule = (x1,t,x2,color=[220,225,232]) => { const y=H-t; ops.push('q '+rgb(color)+' RG 0.6 w '+x1+' '+y+' m '+x2+' '+y+' l S Q'); };
+  const n = (v) => Number(v ?? 0) || 0;
+  const fmt = (v) => n(v).toLocaleString('en-IN',{maximumFractionDigits:1});
+  const date = new Date(workout.date || Date.now());
+  const dateLabel = Number.isNaN(date.getTime()) ? 'Date not recorded' : date.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const exercises = Array.isArray(workout.exercises) ? workout.exercises : [];
+  const sets = exercises.reduce((a,e)=>a+(Array.isArray(e.sets)?e.sets.length:0),0);
+  const done = exercises.reduce((a,e)=>a+(Array.isArray(e.sets)?e.sets.filter(s=>s.completed!==false).length:0),0);
+  const volume = exercises.reduce((a,e)=>a+(e.sets||[]).reduce((b,s)=>b+(s.completed!==false?n(s.weight)*n(s.reps):0),0),0);
+  rect(0,0,W,H,[247,249,252]);
+  rect(0,0,W,104,[15,23,42]);
+  rect(0,0,7,104,[163,230,53]);
+  txt(38,16,8,'JARVIS FITNESS  /  TRAINING LOG',[190,205,218],true);
+  txt(38,35,22,clean(workout.title || 'Workout session').slice(0,62),[255,255,255],true);
+  txt(38,68,8.5,dateLabel+'  |  '+clean(workout.type || 'Training')+(workout.intensity?'  |  '+clean(workout.intensity)+' intensity':''),[203,213,225]);
+  txt(714,25,13,'JARVIS',[190,242,100],true);
+  txt(715,48,7.5,'FITNESS',[203,213,225],true);
+  txt(715,63,6.5,'SESSION REPORT',[148,163,184]);
+  const cards=[
+    ['DURATION',fmt(workout.durationMinutes)+' min'],
+    ['EXERCISES',String(exercises.length)],
+    ['SETS DONE',done+' / '+sets],
+    ['SESSION VOLUME',fmt(volume)+' kg']
+  ];
+  const sw=(W-76-36)/4;
+  cards.forEach((c,i)=>{ const x=38+i*(sw+12); rect(x,116,sw,54,[255,255,255],[226,232,240]); txt(x+12,126,7,c[0],[100,116,139],true); txt(x+12,141,15,c[1],[15,23,42],true); });
+  let top=188;
+  const notes=clean(workout.notes || '');
+  const noteLines=[];
+  for(let rest=notes;rest.length;){ let cut=Math.min(140,rest.length); if(cut<rest.length){const p=rest.lastIndexOf(' ',cut);if(p>40)cut=p;} noteLines.push(rest.slice(0,cut)); rest=rest.slice(cut).trim(); }
+  if(noteLines.length){
+    const h=20+noteLines.length*9;
+    rect(38,top,W-76,h,[255,255,255],[226,232,240]);
+    txt(50,top+6,7,'SESSION NOTES',[100,116,139],true);
+    noteLines.forEach((line,i)=>txt(50,top+18+i*9,7,line,[51,65,85]));
+    top+=h+12;
+  }
+  const blocks=exercises.map((e,i)=>{
+    const cardio=e.trackingMode==='cardio'||e.muscleGroup==='Cardio'||/treadmill|elliptical|cross trainer|stationary bike/i.test((e.name||'')+' '+(e.equipment||''));
+    const ss=Array.isArray(e.sets)?e.sets:[];
+    const lines=[{kind:'title',text:String(i+1).padStart(2,'0')+'  '+clean(e.name||'Exercise')+'  |  '+fmt(ss.reduce((a,s)=>a+(s.completed!==false?n(s.weight)*n(s.reps):0),0))+' kg'},
+      {kind:'meta',text:clean(e.muscleGroup||'')+'  /  '+clean(e.equipment||'')}];
+    if(cardio) lines.push({kind:'set',text:'CARDIO  |  '+fmt(e.durationMinutes)+' min  |  '+fmt(e.caloriesBurned)+' kcal burned'});
+    else if(ss.length) ss.forEach((s,j)=>lines.push({kind:'set',text:'SET '+(j+1)+'  '+clean(s.setType||'Working')+'  |  '+fmt(s.weight)+' kg x '+fmt(s.reps)+' reps'+(s.rpe==null?'':'  | RPE '+clean(s.rpe))+'  |  '+(s.completed===false?'NOT DONE':'DONE')}));
+    else lines.push({kind:'set',text:'No sets recorded'});
+    return {lines};
+  });
+  const cols=[[],[]], heights=[0,0];
+  blocks.forEach(b=>{const k=heights[0]<=heights[1]?0:1;cols[k].push(b);heights[k]+=b.lines.length+0.5;});
+  const footer=570, available=Math.max(20,footer-top), maxRows=Math.max(1,...heights);
+  const lh=Math.max(3.6,Math.min(11,available/maxRows)), cw=(W-76-18)/2, xs=[38,38+cw+18];
+  cols.forEach((col,k)=>{let y=top; col.forEach(b=>{
+    const bh=lh*(b.lines.length+0.5); rect(xs[k],y,cw,bh,[255,255,255],[232,237,243]);
+    b.lines.forEach(line=>{
+      if(line.kind==='title'){rect(xs[k],y,3,lh*1.08,[163,230,53]);txt(xs[k]+10,y+lh*.08,Math.max(3.2,lh*.78),line.text.slice(0,100),[15,23,42],true);y+=lh*1.12;}
+      else if(line.kind==='meta'){txt(xs[k]+10,y,Math.max(3,lh*.62),line.text.slice(0,105),[100,116,139]);y+=lh*.84;}
+      else {txt(xs[k]+10,y,Math.max(3,lh*.66),line.text.slice(0,110),[51,65,85]);y+=lh*.92;}
+    }); y+=lh*.42;
+  });});
+  rule(38,563,W-38,[203,213,225]);
+  txt(38,573,6.5,'RECORDED WITH JARVIS FITNESS  |  KEEP SHOWING UP.',[100,116,139],true);
+  txt(706,573,6.5,'WORKOUT SUMMARY',[100,116,139],true);
+  const stream=ops.join('\n'), objects=[
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>',
+    '<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream'
+  ];
+  let pdf='%PDF-1.4\n'; const offsets=[0];
+  objects.forEach((o,i)=>{offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+o+'\nendobj\n';});
+  const xref=pdf.length; pdf+='xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n';
+  offsets.slice(1).forEach(v=>pdf+=String(v).padStart(10,'0')+' 00000 n \n');
+  pdf+='trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';
+  return new Blob([pdf],{type:'application/pdf'});
+}
+`;
+    const helperAnchor = 'function WorkoutHistoryPage(';
+    if (!app.includes(helperAnchor)) throw new Error('Workout history component missing.');
+    app = app.replace(helperAnchor, helper + '\n' + helperAnchor);
+    const stateAnchor = '  const setDone = workoutCompletedSetCount(selectedWorkout);\n';
+    const handler = String.raw`  const setDone = workoutCompletedSetCount(selectedWorkout);
+  const [sharingWorkout,setSharingWorkout]=useState(false);
+  const [shareFeedback,setShareFeedback]=useState('');
+  const handleShareWorkout=async()=>{
+    if(!selectedWorkout||sharingWorkout)return;
+    setSharingWorkout(true);setShareFeedback('');
+    let file=null;
+    const saveFile=(f)=>{
+      const url=URL.createObjectURL(f),a=document.createElement('a');
+      a.href=url;a.download=f.name;a.style.display='none';document.body.appendChild(a);a.click();a.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),30000);
+    };
+    try{
+      const slug=String(selectedWorkout.title||'workout-session').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48)||'workout-session';
+      const date=new Date(selectedWorkout.date||Date.now()),stamp=Number.isNaN(date.getTime())?'session':date.toISOString().slice(0,10);
+      file=new File([buildWorkoutSessionPdf(selectedWorkout)],'JARVIS-'+slug+'-'+stamp+'.pdf',{type:'application/pdf'});
+      const shareData={files:[file],title:'JARVIS Fitness workout',text:'My workout session from JARVIS Fitness.'};
+      if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+        await navigator.share(shareData);setShareFeedback('Workout PDF is ready to share.');
+      }else{saveFile(file);setShareFeedback('PDF downloaded. Attach it to your chat with Rakshu.');}
+    }catch(error){
+      if(error?.name==='AbortError')setShareFeedback('Sharing cancelled.');
+      else if(file){saveFile(file);setShareFeedback('PDF downloaded. You can now send it to Rakshu.');}
+      else setShareFeedback('Could not create the PDF. Please try again.');
+    }finally{setSharingWorkout(false);}
+  };
+`;
+    if (!app.includes(stateAnchor)) throw new Error('Workout history state anchor missing.');
+    app=app.replace(stateAnchor,handler);
+    const iconAnchor='<span className="history-detail-icon"><Dumbbell size={22}/></span></div>';
+    const shareAction='<div className="history-detail-actions"><button type="button" className="btn primary small workout-share-button" onClick={handleShareWorkout} disabled={sharingWorkout}>{sharingWorkout?"Creating PDF...":"Share workout"}</button><span className="history-detail-icon"><Dumbbell size={22}/></span></div></div>';
+    if(!app.includes(iconAnchor))throw new Error('Workout detail heading anchor missing.');
+    app=app.replace(iconAnchor,shareAction);
+    const notesAnchor='        <div className="history-exercise-list">';
+    const feedback='        {shareFeedback && <p className="workout-share-feedback" role="status">{shareFeedback}</p>}\n'+notesAnchor;
+    if(!app.includes(notesAnchor))throw new Error('Workout detail exercise list anchor missing.');
+    app=app.replace(notesAnchor,feedback);
+    await writeFile(appPath,app,'utf8');
+  }
+  const stylePath='src/styles.css';
+  let styles=await readFile(stylePath,'utf8');
+  if(!styles.includes('JARVIS_WORKOUT_SHARE_PDF_STYLES')){
+    styles+=`
+/* JARVIS_WORKOUT_SHARE_PDF_STYLES */
+.history-detail-actions{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.workout-share-button{white-space:nowrap;min-height:38px;padding:0 14px!important;box-shadow:0 8px 22px rgba(163,230,53,.12)}
+.workout-share-feedback{margin:-3px 0 0;color:var(--muted,#98a2b3);font-size:11px;line-height:1.5}
+@media(max-width:620px){.history-detail-title-row{align-items:center}.history-detail-actions{gap:7px}.workout-share-button{min-height:35px;padding:0 10px!important;font-size:11px}.history-detail-icon{width:36px;height:36px;flex-basis:36px}}
+`;
+    await writeFile(stylePath,styles,'utf8');
+  }
+}
