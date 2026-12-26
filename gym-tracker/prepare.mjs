@@ -15,6 +15,18 @@ for (const [source, destination] of files) {
   await pipeline(createReadStream(source), createBrotliDecompress(), createWriteStream(destination));
 }
 
+// Temporary mobile navigation inspection for the next preview build.
+const mobileNavDebugTokens = ['mobileMenu', 'mobile-nav', 'mobileNav', 'bottom-nav', 'bottomNav', 'nav-item', 'iconFor', 'NAV.map'];
+for (const token of mobileNavDebugTokens) {
+  let cursor = 0;
+  let matches = 0;
+  while ((cursor = workoutAppSource.indexOf(token, cursor)) >= 0 && matches < 4) {
+    console.log('MOBILE_NAV_DEBUG ' + token + ': ' + workoutAppSource.slice(Math.max(0, cursor - 220), Math.min(workoutAppSource.length, cursor + 420)).replace(/\\s+/g, ' '));
+    cursor += token.length;
+    matches++;
+  }
+}
+
 // JARVIS_WORKOUT_COMPLETION_FIX: new sets start pending; Done marks them complete.
 const workoutAppPath = 'src/App.jsx';
 let workoutAppSource = await readFile(workoutAppPath, 'utf8');
