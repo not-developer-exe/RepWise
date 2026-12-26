@@ -330,7 +330,6 @@ function WorkoutHistoryPage({workouts,selectedWorkoutId,onSelectWorkout,onNaviga
   const newMobileNav = `<nav className="mobile-nav">{['home','train','history','nutrition','jarvis'].map(id=>{const Icon=iconFor(id);return <button key={id} onClick={()=>navigate(id)} className={tab===id?'selected':''}><Icon size={19}/><span>{id==='home'?'Home':id==='train'?'Train':id==='history'?'History':id==='nutrition'?'Fuel':'JARVIS'}</span></button>})}<button onClick={()=>setMobileMenu(true)}><Menu size={19}/><span>More</span></button></nav>`;
   if (historySource.includes(oldMobileNav)) historySource = historySource.replace(oldMobileNav, newMobileNav);
   else if (!historySource.includes('JARVIS_WORKOUT_HISTORY_MOBILE_NAV')) throw new Error('Could not find the mobile bottom navigation to add Workout History.');
-  historySource = historySource.replace('function AppShell(', 'function AppShell('); // keep generated source stable
   await writeFile(historyAppPath, historySource, 'utf8');
 }
 
