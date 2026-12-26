@@ -235,16 +235,18 @@ if (!appSource.includes('JARVIS_MULTI_USER_UI')) {
   await writeFile(appPath, appSource, 'utf8');
 }
 
-// TEMP_HISTORY_TRACE: identify existing history, dashboard cards and navigation integration points.
-const debugHistorySource = await readFile('src/App.jsx', 'utf8');
-for (const needle of ['const NAV', 'Training volume', 'training volume', 'Recent sessions', 'Recent progress', 'recent progress', 'function ProgressPage', 'function DashboardPage', 'function TrainPage', 'onNavigate(\'progress\')', 'workouts.slice', 'workouts.reduce']) {
+// TEMP_HISTORY_CONTEXT: locate the complete history component, navigation and clickable summary cards.
+const historySource = await readFile('src/App.jsx', 'utf8');
+const historyStart = historySource.indexOf('function ProgressPage(');
+if (historyStart >= 0) console.log('TEMP_HISTORY_COMPONENT\\n' + historySource.slice(historyStart, historyStart + 12500));
+for (const needle of ['const NAV_ITEMS', 'NAV_ITEMS =', 'const NAV =', 'NAV = [', 'const navigation', 'TRAINING VOLUME', 'Training volume', 'training-volume', 'recent-panel', 'recent-volume', 'View history', "tab === 'progress'", "tab==='progress'", 'function Dashboard', 'function Overview']) {
   let at = -1;
   let hits = 0;
-  while ((at = debugHistorySource.indexOf(needle, at + 1)) >= 0 && hits < 3) {
-    const start = Math.max(0, at - 1700);
-    const finish = Math.min(debugHistorySource.length, at + 2600);
-    console.log('TEMP_HISTORY_TRACE ' + needle + ' [' + hits + ']\\n' + debugHistorySource.slice(start, finish));
-    hits += 1;
+  while ((at = historySource.indexOf(needle, at + 1)) >= 0 && hits < 2) {
+    const from = Math.max(0, at - 900);
+    const to = Math.min(historySource.length, at + 1800);
+    console.log('TEMP_HISTORY_MATCH ' + needle + ' [' + hits + ']\\n' + historySource.slice(from, to));
+    hits++;
   }
 }
 execFileSync(process.execPath, ['--check', 'server/app.js']);
