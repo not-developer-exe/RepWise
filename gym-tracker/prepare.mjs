@@ -235,15 +235,15 @@ if (!appSource.includes('JARVIS_MULTI_USER_UI')) {
   await writeFile(appPath, appSource, 'utf8');
 }
 
-// TEMP_HISTORY_NAV_TRACE: locate navigation entries, dashboard metrics and page switching.
-const navSource = await readFile('src/App.jsx', 'utf8');
-for (const needle of ["id:'progress'", "id: 'progress'", 'id:"progress"', 'label: "Progress"', "label: 'Progress'", 'function HomePage', 'function OverviewPage', 'function DashboardPage', "onNavigate('progress')", "onClick={()=>onNavigate('progress')}", 'RECENT SESSIONS', 'RECENT TRAINING', 'function App(', 'function App ', "tab==='"]) {
+// TEMP_HOME_TRACE: inspect home dashboard cards and shared metric card behavior.
+const homeSource = await readFile('src/App.jsx', 'utf8');
+for (const needle of ['function HomePage(', 'function MetricCard(', 'function MetricCard ', 'RECENT ACTIVITY', 'Training volume', 'training volume', 'recent progress', 'Recent progress', 'Lifetime volume', 'Session volume', 'function AppShell']) {
   let at = -1;
   let hits = 0;
-  while ((at = navSource.indexOf(needle, at + 1)) >= 0 && hits < 2) {
-    const from = Math.max(0, at - 1100);
-    const to = Math.min(navSource.length, at + 2200);
-    console.log('TEMP_HISTORY_NAV ' + needle + ' [' + hits + ']\\n' + navSource.slice(from, to));
+  while ((at = homeSource.indexOf(needle, at + 1)) >= 0 && hits < 2) {
+    const from = Math.max(0, at - 500);
+    const to = Math.min(homeSource.length, at + 9800);
+    console.log('TEMP_HOME_TRACE ' + needle + ' [' + hits + ']\\n' + homeSource.slice(from, to));
     hits++;
   }
 }
