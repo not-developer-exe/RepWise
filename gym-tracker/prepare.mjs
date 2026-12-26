@@ -412,20 +412,17 @@ if (!mobileNavStyles.includes('JARVIS_WORKOUT_HISTORY_MOBILE_NAV_STYLES')) {
 // JARVIS_TEMP_SOURCE_INSPECTION
 {
   const source = await readFile('src/App.jsx', 'utf8');
-  const lines = source.split('\n');
-  console.log('JARVIS_SOURCE_FUNCTIONS', lines.map((line, index) => /^\s*(export\s+)?(async\s+)?function\s+|^\s*const\s+[A-Z][A-Za-z0-9_]*\s*=\s*\(/.test(line) ? `${index + 1}: ${line.trim().slice(0,180)}` : null).filter(Boolean).slice(0,180).join('\n'));
-  for (const [name, start, end] of [['HOME', 'function HomePage(', 'function Empty('], ['TRAIN', 'function TrainPage(', 'function NutritionPage('], ['PROGRESS', 'function ProgressPage(', 'const workoutSessionVolume'], ['HISTORY', 'function WorkoutHistoryPage(', 'function EquipmentPage(']]) {
-    const a = source.indexOf(start), b = source.indexOf(end, a + 1);
-    if (a >= 0 && b > a) console.log('JARVIS_SECTION_'+name, source.slice(a, b));
-  }
+  const sections = [
+    ['HOME', source.indexOf('function HomePage('), source.indexOf('function Empty(')],
+    ['TRAIN', source.indexOf('function TrainPage('), source.indexOf('function NutritionPage(')]
+  ];
   const apiFile = await readFile('server/app.js', 'utf8');
-  for (const marker of ['const setSchema', 'const exerciseSchema', 'const workoutSchema', "app.post('/api/workouts", "app.get('/api/workouts"]) {
-    const at = apiFile.indexOf(marker);
-    if (at >= 0) console.log('JARVIS_API_'+marker, apiFile.slice(Math.max(0, at - 450), Math.min(apiFile.length, at + 5000)));
-  }
-  for (const term of ['Today\'s plan', 'today’s plan', 'Add exercise', 'Add Exercise', 'Log workout', 'Add exercise to workout', 'calories burned', 'Calories burned', 'Treadmill', 'Elliptical', 'makeSet', 'type="number"']) {
-    const at = source.toLowerCase().indexOf(term.toLowerCase());
-    if (at >= 0) console.log('JARVIS_SOURCE_TERM', term, source.slice(Math.max(0, at - 850), Math.min(source.length, at + 2300)));
+  const routeAt = apiFile.indexOf("'/api/workouts");
+  sections.push(['API_ROUTE', Math.max(0, routeAt - 300), Math.min(apiFile.length, routeAt + 4200)]);
+  for (const [name, start, end] of sections) {
+    if (start < 0 || end <= start) continue;
+    const chunk = name === 'API_ROUTE' ? apiFile.slice(start, end) : source.slice(start, end);
+    for (let i = 0; i < chunk.length; i += 350) console.log('JARVIS_DUMP_' + name + '_' + i, chunk.slice(i, i + 350).replace(/\n/g, ' ↵ '));
   }
 }
 
