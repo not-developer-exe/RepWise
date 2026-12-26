@@ -16,15 +16,15 @@ for (const [source, destination] of files) {
 
 // Make Android web-push delivery urgent and give users a real OS-level test
 // notification when they enable background alerts on a device.
-// TEMP_WORKOUT_TRACE: inspect the exact workout-set handlers during a preview build.
+// TEMP_WORKOUT_TRACE: inspect workout state, update and save handlers in a preview build.
 const debugAppSource = await readFile('src/App.jsx', 'utf8');
-for (const needle of ['Save workout', 'Done', 'completed', 'setCompleted', 'completeSet', 'handleSaveWorkout', 'handleToggleSet', 'handleAddSet']) {
+for (const needle of ['const updateSet', 'const save =', 'function save', 'const makeSet', 'const addExercise', 'const addSet', 'const [exercises', 'completed: Boolean(set.completed)', 'const volumeOf', 'useEffect(() => {']) {
   let at = -1;
   let hits = 0;
-  while ((at = debugAppSource.indexOf(needle, at + 1)) >= 0 && hits < 3) {
-    const start = Math.max(0, at - 700);
-    const end = Math.min(debugAppSource.length, at + 1100);
-    console.log('TEMP_WORKOUT_TRACE ' + needle + ' [' + hits + ']\\n' + debugAppSource.slice(start, end));
+  while ((at = debugAppSource.indexOf(needle, at + 1)) >= 0 && hits < 4) {
+    const start = Math.max(0, at - 1200);
+    const finish = Math.min(debugAppSource.length, at + 1900);
+    console.log('TEMP_WORKOUT_TRACE ' + needle + ' [' + hits + ']\\n' + debugAppSource.slice(start, finish));
     hits += 1;
   }
 }
