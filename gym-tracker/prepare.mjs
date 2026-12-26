@@ -446,7 +446,7 @@ if (!mobileNavStyles.includes('JARVIS_WORKOUT_HISTORY_MOBILE_NAV_STYLES')) {
     const heroEnd = appSource.indexOf('    <div className=\"metric-grid\">', heroStart);
     if (heroStart < 0 || heroEnd < 0) throw new Error('Dashboard hero boundaries not found.');
     const oldHero = appSource.slice(heroStart, heroEnd).trim();
-    const recoveryHero = '<div className=\"hero-card recovery-hero\"><div className=\"hero-copy\"><div className=\"eyebrow\"><span className=\"pulse-dot\"/> SESSION COMPLETE · RECOVERY MODE</div><h2>Today’s workout is done. Recover well.</h2><p>You have already logged today’s session. Let your body recover instead of repeating today’s plan.</p><RecoveryGuidance/><button className=\"btn primary\" onClick={() => onNavigate(\\'nutrition\\')}>Review today’s nutrition <ArrowRight size={16}/></button></div><div className=\"hero-art\"><div className=\"ring ring-one\"/><div className=\"ring ring-two\"/><div className=\"hero-figure\"><Activity size={70} strokeWidth={1.2}/></div><div className=\"hero-orbit orbit-a\"><Check size={16}/></div><div className=\"hero-orbit orbit-b\"><Target size={17}/></div><div className=\"hero-art-label\">TRAIN<br/><b>RECOVER · REPEAT</b></div></div></div>';
+    const recoveryHero = '<div className=\"hero-card recovery-hero\"><div className=\"hero-copy\"><div className=\"eyebrow\"><span className=\"pulse-dot\"/> SESSION COMPLETE · RECOVERY MODE</div><h2>Today’s workout is done. Recover well.</h2><p>You have already logged today’s session. Let your body recover instead of repeating today’s plan.</p><RecoveryGuidance/><button className=\"btn primary\" onClick={() => onNavigate(\'nutrition\')}>Review today’s nutrition <ArrowRight size={16}/></button></div><div className=\"hero-art\"><div className=\"ring ring-one\"/><div className=\"ring ring-two\"/><div className=\"hero-figure\"><Activity size={70} strokeWidth={1.2}/></div><div className=\"hero-orbit orbit-a\"><Check size={16}/></div><div className=\"hero-orbit orbit-b\"><Target size={17}/></div><div className=\"hero-art-label\">TRAIN<br/><b>RECOVER · REPEAT</b></div></div></div>';
     appSource = appSource.slice(0, heroStart) + '{todayWorkout ? ' + recoveryHero + ' : ' + oldHero + '}\n    ' + appSource.slice(heroEnd);
 
     const trainStart = appSource.indexOf('function TrainPage(');
@@ -552,11 +552,11 @@ if (!mobileNavStyles.includes('JARVIS_WORKOUT_HISTORY_MOBILE_NAV_STYLES')) {
 
     // Cardio items show only their duration and calorie total, not empty set editors.
     const oldCount = '<div className="added-title">SESSION EXERCISES <span>{exercises.length} added · {exercises.reduce((sum, item) => sum + item.sets.length, 0)} sets</span></div>';
-    const newCount = '<div className="added-title">SESSION EXERCISES <span>{exercises.length} added · {exercises.reduce((sum, item) => sum + (item.trackingMode === \\'cardio\\' ? 0 : item.sets.length), 0)} strength sets · {exercises.filter((item) => item.trackingMode === \\'cardio\\').length} cardio</span></div>';
+    const newCount = '<div className="added-title">SESSION EXERCISES <span>{exercises.length} added · {exercises.reduce((sum, item) => sum + (item.trackingMode === \'cardio\' ? 0 : item.sets.length), 0)} strength sets · {exercises.filter((item) => item.trackingMode === \'cardio\').length} cardio</span></div>';
     if (!trainSource.includes(oldCount)) throw new Error('Workout exercise counter not found.');
     trainSource = trainSource.replace(oldCount, newCount);
     const oldExerciseSub = '<span>{item.muscleGroup} · {item.equipment} · {item.sets.length} sets</span>';
-    const newExerciseSub = '<span>{item.muscleGroup} · {item.equipment} · {item.trackingMode === \\'cardio\\' ? (item.durationMinutes + \\' min · \\' + item.caloriesBurned + \\' kcal\\') : (item.sets.length + \\' sets\\')}</span>';
+    const newExerciseSub = '<span>{item.muscleGroup} · {item.equipment} · {item.trackingMode === \'cardio\' ? (item.durationMinutes + \' min · \' + item.caloriesBurned + \' kcal\') : (item.sets.length + \' sets\')}</span>';
     if (!trainSource.includes(oldExerciseSub)) throw new Error('Workout exercise summary not found.');
     trainSource = trainSource.replace(oldExerciseSub, newExerciseSub);
     const editorStart = trainSource.indexOf('          <div className="set-editor-list">');
@@ -579,7 +579,7 @@ if (!mobileNavStyles.includes('JARVIS_WORKOUT_HISTORY_MOBILE_NAV_STYLES')) {
     if (historyStart >= 0 && equipmentStart > historyStart) {
       let historySource = appSource.slice(historyStart, equipmentStart);
       const oldHistoryVolume = '<div className="history-exercise-volume"><strong>{workoutWeightText(exerciseVolume(exercise))} kg</strong><small>completed volume</small></div>';
-      const newHistoryVolume = '<div className="history-exercise-volume"><strong>{exercise.trackingMode === \\'cardio\\' ? (exercise.durationMinutes + \\' min\\') : (workoutWeightText(exerciseVolume(exercise)) + \\' kg\\')}</strong><small>{exercise.trackingMode === \\'cardio\\' ? (exercise.caloriesBurned + \\' kcal burned\\') : \\'completed volume\\'}</small></div>';
+      const newHistoryVolume = '<div className="history-exercise-volume"><strong>{exercise.trackingMode === \'cardio\' ? (exercise.durationMinutes + \' min\') : (workoutWeightText(exerciseVolume(exercise)) + \' kg\')}</strong><small>{exercise.trackingMode === \'cardio\' ? (exercise.caloriesBurned + \' kcal burned\') : \'completed volume\'}</small></div>';
       if (!historySource.includes(oldHistoryVolume)) throw new Error('Workout history volume markup not found.');
       historySource = historySource.replace(oldHistoryVolume, newHistoryVolume);
       const tableStart = historySource.indexOf('          <div className="history-set-table-scroll">');
