@@ -2,6 +2,7 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createBrotliDecompress } from 'node:zlib';
 import { pipeline } from 'node:stream/promises';
+import { execFileSync } from 'node:child_process';
 
 const files = [
   ['build-src/App.jsx.br', 'src/App.jsx'],
@@ -14,8 +15,6 @@ for (const [source, destination] of files) {
   await pipeline(createReadStream(source), createBrotliDecompress(), createWriteStream(destination));
 }
 
-// Make Android web-push delivery urgent and give users a real OS-level test
-// notification when they enable background alerts on a device.
 // JARVIS_WORKOUT_COMPLETION_FIX: new sets start pending; Done marks them complete.
 const workoutAppPath = 'src/App.jsx';
 let workoutAppSource = await readFile(workoutAppPath, 'utf8');
@@ -81,7 +80,7 @@ if (!serverSource.includes('JARVIS_WORKOUT_COMPLETION_FIX')) {
 
   serverSource = serverSource.replace(
     "const setSchema = new mongoose.Schema(",
-    "// JARVIS_WORKOUT_COMPLETION_FIX: incomplete until explicitly marked Done.\\nconst setSchema = new mongoose.Schema("
+    "// JARVIS_WORKOUT_COMPLETION_FIX: incomplete until explicitly marked Done.\nconst setSchema = new mongoose.Schema("
   );
   await writeFile(serverPath, serverSource, 'utf8');
 }
@@ -236,6 +235,8 @@ if (!appSource.includes('JARVIS_MULTI_USER_UI')) {
   await writeFile(appPath, appSource, 'utf8');
 }
 
+execFileSync(process.execPath, ['--check', 'server/app.js']);
+console.log('Validated generated JARVIS API syntax.');
 console.log('Prepared multi-user invitation registration and per-user reminder delivery.');
 
 console.log('Prepared ' + files.length + ' application source files.');
