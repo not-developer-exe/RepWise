@@ -409,22 +409,224 @@ if (!mobileNavStyles.includes('JARVIS_WORKOUT_HISTORY_MOBILE_NAV_STYLES')) {
 }
 
 
-// JARVIS_TEMP_SOURCE_INSPECTION
+// JARVIS_CARDIO_RECOVERY_PROGRESS: cardio-aware logging, recovery state, rest timer and progression.
 {
-  const source = await readFile('src/App.jsx', 'utf8');
-  const sections = [
-    ['HOME', source.indexOf('function HomePage('), source.indexOf('function Empty(')],
-    ['TRAIN', source.indexOf('function TrainPage('), source.indexOf('function NutritionPage(')]
-  ];
-  const apiFile = await readFile('server/app.js', 'utf8');
-  const routeAt = apiFile.indexOf("'/api/workouts");
-  sections.push(['API_ROUTE', Math.max(0, routeAt - 300), Math.min(apiFile.length, routeAt + 4200)]);
-  for (const [name, start, end] of sections) {
-    if (start < 0 || end <= start) continue;
-    const chunk = name === 'API_ROUTE' ? apiFile.slice(start, end) : source.slice(start, end);
-    for (let i = 0; i < chunk.length; i += 350) console.log('JARVIS_DUMP_' + name + '_' + i, chunk.slice(i, i + 350).replace(/\n/g, ' ↵ '));
+  const appPath = 'src/App.jsx';
+  let appSource = await readFile(appPath, 'utf8');
+
+  if (!appSource.includes('JARVIS_CARDIO_RECOVERY_PROGRESS')) {
+    const helpers = [
+      "const isSameLocalDate = (value, reference = new Date()) => { const date = new Date(value); return Number.isFinite(date.getTime()) && date.getFullYear() === reference.getFullYear() && date.getMonth() === reference.getMonth() && date.getDate() === reference.getDate(); };",
+      "const isCardioExercise = (exercise = {}) => exercise.trackingMode === 'cardio' || exercise.muscleGroup === 'Cardio' || /treadmill|elliptical|cross trainer/i.test(String(exercise.name || '') + ' ' + String(exercise.equipment || ''));",
+      "function RecoveryGuidance() { return <div className=\"recovery-guidance-grid\"><div className=\"recovery-guidance-item\"><strong>REST & SLEEP</strong><span>Keep the rest of today easy and aim for a full night of sleep to support recovery.</span></div><div className=\"recovery-guidance-item\"><strong>FOOD & PROTEIN</strong><span>Have a balanced meal with a protein source and carbohydrates. Stay close to your usual nutrition targets.</span></div><div className=\"recovery-guidance-item\"><strong>HYDRATION</strong><span>Drink water steadily through the day. Replace extra fluid after a sweaty session without forcing large amounts at once.</span></div><div className=\"recovery-guidance-item\"><strong>ACTIVE RECOVERY</strong><span>Gentle walking and light mobility are fine. Skip another hard session today.</span></div></div>; }",
+      "function RestTimer() {",
+      "  const [preset, setPreset] = useState(90); const [remaining, setRemaining] = useState(90); const [running, setRunning] = useState(false);",
+      "  useEffect(() => { if (!running) return undefined; const interval = window.setInterval(() => setRemaining((value) => { if (value <= 1) { window.clearInterval(interval); setRunning(false); return 0; } return value - 1; }), 1000); return () => window.clearInterval(interval); }, [running]);",
+      "  const clock = String(Math.floor(remaining / 60)).padStart(2, '0') + ':' + String(remaining % 60).padStart(2, '0');",
+      "  return <section className=\"rest-timer-panel\"><div className=\"rest-timer-copy\"><div className=\"eyebrow muted\">BETWEEN SETS</div><h3>Rest timer</h3><p>Keep your rest periods consistent between working sets.</p></div><div className=\"rest-timer-clock\" aria-live=\"polite\">{clock}</div><div className=\"rest-timer-controls\"><select aria-label=\"Rest interval\" value={preset} onChange={(event) => { const next = Number(event.target.value); setPreset(next); setRemaining(next); setRunning(false); }}><option value={60}>60 sec</option><option value={90}>90 sec</option><option value={120}>2 min</option><option value={180}>3 min</option></select><button type=\"button\" className=\"btn primary small\" onClick={() => { if (remaining === 0) setRemaining(preset); setRunning((value) => !value); }}>{running ? 'Pause' : remaining === 0 ? 'Start again' : 'Start'}</button><button type=\"button\" className=\"btn ghost small\" onClick={() => { setRunning(false); setRemaining(preset); }}>Reset</button></div>{remaining === 0 && <span className=\"rest-timer-finished\">Rest complete — ready for your next set.</span>}</section>;",
+      "}",
+      "function WorkoutProgression({ workouts }) {",
+      "  const names = useMemo(() => [...new Set((workouts || []).flatMap((workout) => (workout.exercises || []).filter((exercise) => exercise.trackingMode !== 'cardio').map((exercise) => exercise.name).filter(Boolean)))].sort(), [workouts]);",
+      "  const [selected, setSelected] = useState(''); const name = selected && names.includes(selected) ? selected : names[0] || '';",
+      "  const records = useMemo(() => { if (!name) return []; return [...(workouts || [])].sort((a, b) => new Date(a.date) - new Date(b.date)).map((workout) => { const exercise = (workout.exercises || []).find((item) => item.trackingMode !== 'cardio' && String(item.name).toLowerCase() === name.toLowerCase()); if (!exercise) return null; const sets = (exercise.sets || []).filter((set) => set.completed === true && Number(set.weight) > 0 && Number(set.reps) > 0); if (!sets.length) return null; const best = sets.reduce((a, b) => Number(b.weight) * (1 + Number(b.reps) / 30) > Number(a.weight) * (1 + Number(a.reps) / 30) ? b : a); return { date: workout.date, weight: Number(best.weight), reps: Number(best.reps), estimated: Number(best.weight) * (1 + Number(best.reps) / 30) }; }).filter(Boolean).slice(-6); }, [workouts, name]);",
+      "  const latest = records[records.length - 1] || null; const previous = records[records.length - 2] || null; const change = latest && previous ? latest.estimated - previous.estimated : null; const max = Math.max(1, ...records.map((record) => record.estimated));",
+      "  return <section className=\"panel progression-panel\"><div className=\"panel-head\"><div><div className=\"eyebrow muted\">PROGRESSIVE OVERLOAD</div><h3>Workout progression</h3></div><span className=\"status-pill\">{records.length ? 'TRACKING' : 'NEEDS DATA'}</span></div>{names.length ? <><div className=\"progression-controls\"><Field label=\"Exercise\"><select value={name} onChange={(event) => setSelected(event.target.value)}>{names.map((item) => <option key={item}>{item}</option>)}</select></Field></div>{latest ? <><div className=\"progression-metrics\"><div><span>Latest best set</span><strong>{latest.weight} kg × {latest.reps}</strong></div><div><span>Estimated 1RM</span><strong>{latest.estimated.toFixed(1)} kg</strong></div><div><span>Change vs last session</span><strong className={change === null ? '' : change >= 0 ? 'positive' : 'negative'}>{change === null ? 'First entry' : (change > 0 ? '+' : '') + change.toFixed(1) + ' kg'}</strong></div></div><div className=\"progression-chart\" role=\"img\" aria-label=\"Estimated one-rep-max trend for the last six logged sessions\">{records.map((record, index) => <div className=\"progression-bar-column\" key={String(record.date) + index}><strong>{record.estimated.toFixed(1)}</strong><div className=\"progression-bar-track\"><div className=\"progression-bar-fill\" style={{ height: Math.max(8, record.estimated / max * 100) + '%' }}/></div><small>{new Date(record.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</small></div>)}</div><p className=\"progression-note\">Estimated 1RM uses the Epley formula from your best completed set. It is a trend estimate, not a tested max.</p></> : <p className=\"muted-copy\">Mark a strength set as Done and add weight and reps. Your first progression point will appear here.</p>}</> : <p className=\"muted-copy\">Your strength exercise history will appear here. Cardio is tracked separately by time and calories.</p>}</section>;",
+      "}"
+    ].join('\n');
+    const homeAnchor = 'function HomePage(';
+    if (!appSource.includes(homeAnchor)) throw new Error('HomePage insertion point not found.');
+    appSource = appSource.replace(homeAnchor, helpers + '\n' + homeAnchor);
+
+    const oldLatest = '  const latest = dashboard?.latestWorkout;';
+    if (!appSource.includes(oldLatest)) throw new Error('Dashboard latest workout marker not found.');
+    appSource = appSource.replace(oldLatest, oldLatest + "\n  const todayWorkout = (workouts || []).find((workout) => isSameLocalDate(workout.date)) || null;");
+    appSource = appSource.replace("  const nextAction = !latest ? 'Start your first session' : 'Keep your rhythm going';", "  const nextAction = todayWorkout ? 'Today’s session is logged — recovery comes next' : !latest ? 'Start your first session' : 'Keep your rhythm going';");
+    const homeStart = appSource.indexOf('function HomePage(');
+    const heroStart = appSource.indexOf('    <div className=\"hero-card\">', homeStart);
+    const heroEnd = appSource.indexOf('    <div className=\"metric-grid\">', heroStart);
+    if (heroStart < 0 || heroEnd < 0) throw new Error('Dashboard hero boundaries not found.');
+    const oldHero = appSource.slice(heroStart, heroEnd).trim();
+    const recoveryHero = '<div className=\"hero-card recovery-hero\"><div className=\"hero-copy\"><div className=\"eyebrow\"><span className=\"pulse-dot\"/> SESSION COMPLETE · RECOVERY MODE</div><h2>Today’s workout is done. Recover well.</h2><p>You have already logged today’s session. Let your body recover instead of repeating today’s plan.</p><RecoveryGuidance/><button className=\"btn primary\" onClick={() => onNavigate(\\'nutrition\\')}>Review today’s nutrition <ArrowRight size={16}/></button></div><div className=\"hero-art\"><div className=\"ring ring-one\"/><div className=\"ring ring-two\"/><div className=\"hero-figure\"><Activity size={70} strokeWidth={1.2}/></div><div className=\"hero-orbit orbit-a\"><Check size={16}/></div><div className=\"hero-orbit orbit-b\"><Target size={17}/></div><div className=\"hero-art-label\">TRAIN<br/><b>RECOVER · REPEAT</b></div></div></div>';
+    appSource = appSource.slice(0, heroStart) + '{todayWorkout ? ' + recoveryHero + ' : ' + oldHero + '}\n    ' + appSource.slice(heroEnd);
+
+    const trainStart = appSource.indexOf('function TrainPage(');
+    const nutritionStart = appSource.indexOf('function NutritionPage(', trainStart);
+    if (trainStart < 0 || nutritionStart < 0) throw new Error('TrainPage boundaries not found.');
+    let trainSource = appSource.slice(trainStart, nutritionStart);
+    trainSource = trainSource.replace('function TrainPage({ token, plan, workouts, equipment, onRefresh, flash }) {', "function TrainPage({ token, plan, workouts, equipment, onRefresh, flash }) { // JARVIS_CARDIO_RECOVERY_PROGRESS\n  const todayWorkout = (workouts || []).find((workout) => isSameLocalDate(workout.date)) || null;");
+    trainSource = trainSource.replace(
+      "const [exercise, setExercise] = useState(() => restoredDraft?.exercise || { name: '', muscleGroup: 'Chest', equipment: 'Machine', sets: 3, weight: '', reps: 10 });",
+      "const [exercise, setExercise] = useState(() => restoredDraft?.exercise || { name: '', muscleGroup: 'Chest', equipment: 'Machine', sets: 3, weight: '', reps: 10, durationMinutes: 20, caloriesBurned: 100 });"
+    );
+
+    const oldAppend = [
+      '  const append = (event) => {',
+      '    event.preventDefault();',
+      '    if (!exercise.name.trim()) return;',
+      '    const count = Math.max(1, Math.min(12, Number(exercise.sets) || 1));',
+      '    setExercises((prev) => [...prev, { name: exercise.name.trim(), muscleGroup: exercise.muscleGroup, equipment: exercise.equipment, sets: Array.from({ length: count }, () => makeSet(exercise.weight, exercise.reps)) }]);',
+      "    setExercise((current) => ({ ...current, name: '', weight: '' }));",
+      '  };'
+    ].join('\n');
+    const newAppend = [
+      '  const append = (event) => {',
+      '    event.preventDefault(); if (!exercise.name.trim()) return;',
+      '    if (isCardioExercise(exercise)) {',
+      "      if (Number(exercise.durationMinutes) <= 0 || Number(exercise.caloriesBurned) <= 0) { flash('Enter cardio duration and calories burned.'); return; }",
+      "      setExercises((prev) => [...prev, { name: exercise.name.trim(), muscleGroup: 'Cardio', equipment: exercise.equipment, trackingMode: 'cardio', durationMinutes: Number(exercise.durationMinutes), caloriesBurned: Number(exercise.caloriesBurned), sets: [] }]);",
+      '    } else {',
+      '      const count = Math.max(1, Math.min(12, Number(exercise.sets) || 1));',
+      "      setExercises((prev) => [...prev, { name: exercise.name.trim(), muscleGroup: exercise.muscleGroup, equipment: exercise.equipment, trackingMode: 'strength', sets: Array.from({ length: count }, () => makeSet(exercise.weight, exercise.reps)) }]);",
+      '    }',
+      "    setExercise((current) => ({ ...current, name: '', weight: '' }));",
+      '  };'
+    ].join('\n');
+    if (!trainSource.includes(oldAppend)) throw new Error('Exercise append handler not found.');
+    trainSource = trainSource.replace(oldAppend, newAppend);
+
+    const oldSuggested = [
+      '  const addSuggested = (suggested) => {',
+      '    if (exercises.some((item) => item.name === suggested.name)) return;',
+      '    const count = Math.max(1, Math.min(12, Number(suggested.sets) || 3));',
+      '    setExercises((prev) => [...prev, { name: suggested.name, muscleGroup: suggested.muscleGroup, equipment: suggested.equipment, sets: Array.from({ length: count }, () => makeSet(0, repsFromPlan(suggested.reps))) }]);',
+      '  };'
+    ].join('\n');
+    const newSuggested = [
+      '  const addSuggested = (suggested) => {',
+      '    if (exercises.some((item) => item.name === suggested.name)) return;',
+      "    if (isCardioExercise(suggested)) { setExercises((prev) => [...prev, { name: suggested.name, muscleGroup: 'Cardio', equipment: suggested.equipment, trackingMode: 'cardio', durationMinutes: Number(suggested.durationMinutes) || 20, caloriesBurned: Number(suggested.caloriesBurned) || 0, sets: [] }]); return; }",
+      '    const count = Math.max(1, Math.min(12, Number(suggested.sets) || 3));',
+      "    setExercises((prev) => [...prev, { name: suggested.name, muscleGroup: suggested.muscleGroup, equipment: suggested.equipment, trackingMode: 'strength', sets: Array.from({ length: count }, () => makeSet(0, repsFromPlan(suggested.reps))) }]);",
+      '  };'
+    ].join('\n');
+    if (!trainSource.includes(oldSuggested)) throw new Error('Suggested exercise handler not found.');
+    trainSource = trainSource.replace(oldSuggested, newSuggested);
+
+    const oldLoadPlan = [
+      '  const loadPlan = () => {',
+      '    if (!plan?.exercises?.length) return;',
+      '    setExercises(plan.exercises.map((item) => ({ name: item.name, muscleGroup: item.muscleGroup, equipment: item.equipment, sets: Array.from({ length: Math.max(1, Math.min(12, Number(item.sets) || 3)) }, () => makeSet(0, repsFromPlan(item.reps))) })));',
+      '    setForm(true);',
+      '  };'
+    ].join('\n');
+    const newLoadPlan = [
+      '  const loadPlan = () => {',
+      '    if (!plan?.exercises?.length) return;',
+      "    setExercises(plan.exercises.map((item) => isCardioExercise(item) ? ({ name: item.name, muscleGroup: 'Cardio', equipment: item.equipment, trackingMode: 'cardio', durationMinutes: Number(item.durationMinutes) || 20, caloriesBurned: Number(item.caloriesBurned) || 0, sets: [] }) : ({ name: item.name, muscleGroup: item.muscleGroup, equipment: item.equipment, trackingMode: 'strength', sets: Array.from({ length: Math.max(1, Math.min(12, Number(item.sets) || 3)) }, () => makeSet(0, repsFromPlan(item.reps))) })));",
+      '    setForm(true);',
+      '  };'
+    ].join('\n');
+    if (!trainSource.includes(oldLoadPlan)) throw new Error('Plan loader not found.');
+    trainSource = trainSource.replace(oldLoadPlan, newLoadPlan);
+
+    const saveStart = trainSource.indexOf('  const save = async () => {');
+    const saveEnd = trainSource.indexOf('\n  return <>', saveStart);
+    if (saveStart < 0 || saveEnd < 0) throw new Error('Workout save function boundaries not found.');
+    const newSave = [
+      '  const save = async () => {',
+      "    if (!exercises.length) { flash('Add at least one exercise first.'); return; }",
+      "    const invalid = exercises.find((item) => !item.name.trim() || (item.trackingMode === 'cardio' ? Number(item.durationMinutes) <= 0 || Number(item.caloriesBurned) <= 0 : !item.sets.length || item.sets.some((set) => Number(set.reps) <= 0)));",
+      "    if (invalid) { flash(invalid.trackingMode === 'cardio' ? 'Enter duration and calories burned for ' + invalid.name + '.' : 'Check ' + invalid.name + ': every set needs at least one rep.'); return; }",
+      '    setSaving(true);',
+      '    try {',
+      "      await api('/workouts', token, { method: 'POST', body: JSON.stringify({ title, type, durationMinutes: duration, intensity, energy, notes, exercises: exercises.map((item) => ({ name: item.name, muscleGroup: item.muscleGroup, equipment: item.equipment, trackingMode: item.trackingMode === 'cardio' ? 'cardio' : 'strength', durationMinutes: Number(item.durationMinutes) || 0, caloriesBurned: Number(item.caloriesBurned) || 0, sets: item.trackingMode === 'cardio' ? [] : item.sets.map((set) => ({ setType: set.setType || 'Working', weight: Number(set.weight) || 0, reps: Number(set.reps) || 0, rpe: set.rpe === '' ? null : Number(set.rpe), completed: set.completed === true })) })) }) });",
+      "      setForm(false); setExercises([]); setNotes(''); setDraftRestored(false); try { localStorage.removeItem(draftKey); } catch {}",
+      "      flash('Workout saved. Strength sets and cardio time/calories have been recorded.'); await onRefresh();",
+      "    } catch (error) { flash(error.message); } finally { setSaving(false); }",
+      '  };'
+    ].join('\n');
+    trainSource = trainSource.slice(0, saveStart) + newSave + trainSource.slice(saveEnd);
+
+    // Cardio equipment exposes duration and calories instead of set, weight and rep fields.
+    trainSource = trainSource.replace("'Treadmill','Bike'", "'Treadmill','Elliptical cross trainer','Bike'");
+    const fieldsStart = trainSource.indexOf('<Field label="Number of sets">');
+    const addButton = trainSource.indexOf('<button className="btn primary add-exercise-btn"', fieldsStart);
+    if (fieldsStart < 0 || addButton < 0) throw new Error('Strength input fields not found.');
+    const strengthFields = trainSource.slice(fieldsStart, addButton);
+    const cardioFields = '<>{isCardioExercise(exercise) ? <><Field label="Duration (minutes)"><input type="number" min="1" max="600" value={exercise.durationMinutes ?? 20} onChange={(e) => setExercise({ ...exercise, durationMinutes: e.target.value })}/></Field><Field label="Calories burned (kcal)"><input type="number" min="1" max="3000" value={exercise.caloriesBurned ?? 100} onChange={(e) => setExercise({ ...exercise, caloriesBurned: e.target.value })} placeholder="From machine display"/></Field></> : <>' + strengthFields + '</>}</>';
+    trainSource = trainSource.slice(0, fieldsStart) + cardioFields + trainSource.slice(addButton);
+
+    // The "today" recommendation is replaced by recovery guidance once a session has been saved.
+    trainSource = trainSource.replace('{plan && <div className="plan-banner">', '{plan && !todayWorkout && <div className="plan-banner">');
+    trainSource = trainSource.replace('{plan?.exercises?.length ? plan.exercises.map', '{todayWorkout ? <RecoveryGuidance/> : plan?.exercises?.length ? plan.exercises.map');
+
+    // Cardio items show only their duration and calorie total, not empty set editors.
+    const oldCount = '<div className="added-title">SESSION EXERCISES <span>{exercises.length} added · {exercises.reduce((sum, item) => sum + item.sets.length, 0)} sets</span></div>';
+    const newCount = '<div className="added-title">SESSION EXERCISES <span>{exercises.length} added · {exercises.reduce((sum, item) => sum + (item.trackingMode === \\'cardio\\' ? 0 : item.sets.length), 0)} strength sets · {exercises.filter((item) => item.trackingMode === \\'cardio\\').length} cardio</span></div>';
+    if (!trainSource.includes(oldCount)) throw new Error('Workout exercise counter not found.');
+    trainSource = trainSource.replace(oldCount, newCount);
+    const oldExerciseSub = '<span>{item.muscleGroup} · {item.equipment} · {item.sets.length} sets</span>';
+    const newExerciseSub = '<span>{item.muscleGroup} · {item.equipment} · {item.trackingMode === \\'cardio\\' ? (item.durationMinutes + \\' min · \\' + item.caloriesBurned + \\' kcal\\') : (item.sets.length + \\' sets\\')}</span>';
+    if (!trainSource.includes(oldExerciseSub)) throw new Error('Workout exercise summary not found.');
+    trainSource = trainSource.replace(oldExerciseSub, newExerciseSub);
+    const editorStart = trainSource.indexOf('          <div className="set-editor-list">');
+    const editorEnd = trainSource.indexOf('\n        </section>)}', editorStart);
+    if (editorStart < 0 || editorEnd < 0) throw new Error('Workout set-editor boundaries not found.');
+    const editor = trainSource.slice(editorStart, editorEnd);
+    const cardioSummary = '<div className="cardio-log-summary"><div><strong>{item.durationMinutes}</strong><span>minutes</span></div><div><strong>{item.caloriesBurned}</strong><span>kcal burned</span></div></div>';
+    trainSource = trainSource.slice(0, editorStart) + "{item.trackingMode === 'cardio' ? " + cardioSummary + ' : <>' + editor + '</>}' + trainSource.slice(editorEnd);
+
+    // Keep recovery visible in the training workspace and add the timer and progression report.
+    trainSource = trainSource.replace('    {draftRestored &&', '    <RestTimer/>\n    {todayWorkout && <div className="plan-banner recovery-plan-banner"><div className="plan-banner-icon"><Activity size={21}/></div><div className="plan-banner-body"><div className="eyebrow">SESSION LOGGED · RECOVERY MODE</div><h3>Today’s training is complete</h3><p>You have already logged a session today. Prioritise a balanced meal, hydration, gentle movement and sleep.</p></div></div>\n    {draftRestored &&');
+    const trainClose = trainSource.lastIndexOf('  </>;');
+    if (trainClose < 0) throw new Error('Training component closing fragment not found.');
+    trainSource = trainSource.slice(0, trainClose) + '    <WorkoutProgression workouts={workouts}/>\n' + trainSource.slice(trainClose);
+    appSource = appSource.slice(0, trainStart) + trainSource + appSource.slice(nutritionStart);
+
+    // Workout history uses cardio metrics rather than rendering an empty set table.
+    const historyStart = appSource.indexOf('function WorkoutHistoryPage(');
+    const equipmentStart = appSource.indexOf('function EquipmentPage(', historyStart);
+    if (historyStart >= 0 && equipmentStart > historyStart) {
+      let historySource = appSource.slice(historyStart, equipmentStart);
+      const oldHistoryVolume = '<div className="history-exercise-volume"><strong>{workoutWeightText(exerciseVolume(exercise))} kg</strong><small>completed volume</small></div>';
+      const newHistoryVolume = '<div className="history-exercise-volume"><strong>{exercise.trackingMode === \\'cardio\\' ? (exercise.durationMinutes + \\' min\\') : (workoutWeightText(exerciseVolume(exercise)) + \\' kg\\')}</strong><small>{exercise.trackingMode === \\'cardio\\' ? (exercise.caloriesBurned + \\' kcal burned\\') : \\'completed volume\\'}</small></div>';
+      if (!historySource.includes(oldHistoryVolume)) throw new Error('Workout history volume markup not found.');
+      historySource = historySource.replace(oldHistoryVolume, newHistoryVolume);
+      const tableStart = historySource.indexOf('          <div className="history-set-table-scroll">');
+      const tableEnd = historySource.indexOf('\n        </section>)}</div>', tableStart);
+      if (tableStart < 0 || tableEnd < 0) throw new Error('Workout history table boundaries not found.');
+      const table = historySource.slice(tableStart, tableEnd);
+      const summary = '<div className="cardio-history-summary"><div><span>Duration</span><strong>{exercise.durationMinutes} min</strong></div><div><span>Calories burned</span><strong>{exercise.caloriesBurned} kcal</strong></div><p>Cardio is tracked separately from strength-set volume.</p></div>';
+      historySource = historySource.slice(0, tableStart) + "{exercise.trackingMode === 'cardio' ? " + summary + ' : (' + table + ')}' + historySource.slice(tableEnd);
+      appSource = appSource.slice(0, historyStart) + historySource + appSource.slice(equipmentStart);
+    }
+    await writeFile(appPath, appSource, 'utf8');
+
+    const stylePath = 'src/styles.css';
+    let styles = await readFile(stylePath, 'utf8');
+    if (!styles.includes('JARVIS_CARDIO_RECOVERY_PROGRESS_STYLES')) {
+      styles += '\n/* JARVIS_CARDIO_RECOVERY_PROGRESS_STYLES */\n.recovery-hero{border-color:rgba(102,194,160,.28)}.recovery-guidance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}.recovery-guidance-item{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.035)}.recovery-guidance-item strong{font-size:10px;letter-spacing:.08em;color:var(--accent,#a3e635)}.recovery-guidance-item span{font-size:11px;line-height:1.55;color:var(--muted,#98a2b3)}.cardio-log-summary,.cardio-history-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(255,255,255,.025)}.cardio-log-summary>div,.cardio-history-summary>div{display:flex;flex-direction:column;gap:5px}.cardio-log-summary strong,.cardio-history-summary strong{font-size:20px;font-variant-numeric:tabular-nums}.cardio-log-summary span,.cardio-history-summary span{font-size:11px;color:var(--muted,#98a2b3)}.cardio-history-summary p{grid-column:1/-1;margin:0;color:var(--muted,#98a2b3);font-size:10px}.rest-timer-panel{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:16px;margin:0 0 16px;padding:16px 18px;border:1px solid rgba(255,255,255,.09);border-radius:16px;background:rgba(255,255,255,.025)}.rest-timer-copy h3{margin:4px 0;font-size:15px}.rest-timer-copy p{margin:0;color:var(--muted,#98a2b3);font-size:11px}.rest-timer-clock{font-size:34px;font-weight:750;font-variant-numeric:tabular-nums}.rest-timer-controls{display:flex;align-items:center;gap:7px}.rest-timer-controls select{min-height:36px;max-width:100px}.rest-timer-finished{grid-column:1/-1;color:var(--accent,#a3e635);font-size:11px}.progression-panel{margin-top:16px}.progression-controls{max-width:320px;margin-bottom:14px}.progression-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}.progression-metrics>div{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:12px;background:rgba(255,255,255,.035)}.progression-metrics span{font-size:10px;color:var(--muted,#98a2b3)}.progression-metrics strong{font-size:16px;font-variant-numeric:tabular-nums}.progression-metrics .positive{color:var(--accent,#a3e635)}.progression-metrics .negative{color:#f59e9b}.progression-chart{display:flex;align-items:flex-end;gap:12px;min-height:145px;padding:14px 6px 4px;border-bottom:1px solid rgba(255,255,255,.1)}.progression-bar-column{display:flex;flex:1;min-width:0;height:125px;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px}.progression-bar-column>strong{font-size:10px}.progression-bar-track{display:flex;align-items:flex-end;width:min(100%,36px);height:82px;border-radius:7px;background:rgba(255,255,255,.045);overflow:hidden}.progression-bar-fill{width:100%;min-height:4px;border-radius:7px 7px 2px 2px;background:var(--accent,#a3e635)}.progression-bar-column small{font-size:9px;color:var(--muted,#98a2b3);white-space:nowrap}.progression-note{margin:12px 0 0;color:var(--muted,#98a2b3);font-size:10px;line-height:1.5}@media(max-width:900px){.rest-timer-panel{grid-template-columns:1fr auto}.rest-timer-controls{grid-column:1/-1;justify-content:flex-start}}@media(max-width:620px){.recovery-guidance-grid{grid-template-columns:1fr 1fr}.progression-metrics{grid-template-columns:1fr 1fr}.rest-timer-panel{grid-template-columns:1fr auto;gap:10px}.rest-timer-controls{flex-wrap:wrap}}';
+      await writeFile(stylePath, styles, 'utf8');
+    }
+  }
+
+  if (!serverSource.includes('JARVIS_CARDIO_RECOVERY_PROGRESS')) {
+    const oldExerciseSchema = 'exercises: [{ name: String, muscleGroup: String, equipment: String, sets: [setSchema] }]';
+    const newExerciseSchema = "exercises: [{ name: String, muscleGroup: String, equipment: String, trackingMode: { type: String, enum: ['strength','cardio'], default: 'strength' }, durationMinutes: { type: Number, min: 0, default: 0 }, caloriesBurned: { type: Number, min: 0, default: 0 }, sets: [setSchema] }] // JARVIS_CARDIO_RECOVERY_PROGRESS";
+    if (!serverSource.includes(oldExerciseSchema)) throw new Error('Workout exercise schema not found.');
+    serverSource = serverSource.replace(oldExerciseSchema, newExerciseSchema);
+    const routeStart = serverSource.indexOf('  const exercises = body.exercises.map((exercise) => ({');
+    const routeEnd = serverSource.indexOf('  const workout = await Workout.create', routeStart);
+    if (routeStart < 0 || routeEnd < 0) throw new Error('Workout API mapping not found.');
+    const newMapping = [
+      '  const exercises = body.exercises.map((exercise) => {',
+      "    const trackingMode = exercise.trackingMode === 'cardio' ? 'cardio' : 'strength';",
+      '    return {',
+      "      name: String(exercise.name || '').trim(), muscleGroup: String(exercise.muscleGroup || (trackingMode === 'cardio' ? 'Cardio' : 'Full body')),",
+      "      equipment: String(exercise.equipment || 'Other'), trackingMode,",
+      "      durationMinutes: trackingMode === 'cardio' ? Math.max(0, Number(exercise.durationMinutes) || 0) : 0,",
+      "      caloriesBurned: trackingMode === 'cardio' ? Math.max(0, Number(exercise.caloriesBurned) || 0) : 0,",
+      "      sets: trackingMode === 'cardio' ? [] : (Array.isArray(exercise.sets) ? exercise.sets.map((set) => ({ setType: allowedSetTypes.has(set.setType) ? set.setType : 'Working', weight: Math.max(0, Number(set.weight) || 0), reps: Math.max(0, Number(set.reps) || 0), rpe: set.rpe === '' || set.rpe === null || set.rpe === undefined ? null : Math.min(10, Math.max(1, Number(set.rpe) || 1)), completed: set.completed === true })) : [])",
+      '    };',
+      '  });',
+      "  if (exercises.some((exercise) => !exercise.name || (exercise.trackingMode === 'cardio' ? exercise.durationMinutes <= 0 || exercise.caloriesBurned <= 0 : !exercise.sets.length))) return res.status(400).json({ message: 'Cardio needs duration and calories burned; strength exercises need at least one set.' });",
+      ''
+    ].join('\n');
+    serverSource = serverSource.slice(0, routeStart) + newMapping + serverSource.slice(routeEnd);
+    await writeFile(serverPath, serverSource, 'utf8');
   }
 }
+
 
 execFileSync(process.execPath, ['--check', 'server/app.js']);
 console.log('Validated generated JARVIS API syntax.');
