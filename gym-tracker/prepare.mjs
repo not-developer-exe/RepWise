@@ -567,7 +567,7 @@ if (!mobileNavStyles.includes('JARVIS_WORKOUT_HISTORY_MOBILE_NAV_STYLES')) {
     trainSource = trainSource.slice(0, editorStart) + "{item.trackingMode === 'cardio' ? " + cardioSummary + ' : <>' + editor + '</>}' + trainSource.slice(editorEnd);
 
     // Keep recovery visible in the training workspace and add the timer and progression report.
-    trainSource = trainSource.replace('    {draftRestored &&', '    <RestTimer/>\n    {todayWorkout && <div className="plan-banner recovery-plan-banner"><div className="plan-banner-icon"><Activity size={21}/></div><div className="plan-banner-body"><div className="eyebrow">SESSION LOGGED · RECOVERY MODE</div><h3>Today’s training is complete</h3><p>You have already logged a session today. Prioritise a balanced meal, hydration, gentle movement and sleep.</p></div></div>\n    {draftRestored &&');
+    trainSource = trainSource.replace('    {draftRestored &&', '    <RestTimer/>\n    {todayWorkout && <div className="plan-banner recovery-plan-banner"><div className="plan-banner-icon"><Activity size={21}/></div><div className="plan-banner-body"><div className="eyebrow">SESSION LOGGED · RECOVERY MODE</div><h3>Today’s training is complete</h3><p>You have already logged a session today. Prioritise a balanced meal, hydration, gentle movement and sleep.</p></div></div>}\n    {draftRestored &&');
     const trainClose = trainSource.lastIndexOf('  </>;');
     if (trainClose < 0) throw new Error('Training component closing fragment not found.');
     trainSource = trainSource.slice(0, trainClose) + '    <WorkoutProgression workouts={workouts}/>\n' + trainSource.slice(trainClose);
