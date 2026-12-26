@@ -235,6 +235,18 @@ if (!appSource.includes('JARVIS_MULTI_USER_UI')) {
   await writeFile(appPath, appSource, 'utf8');
 }
 
+// TEMP_HISTORY_TRACE: identify existing history, dashboard cards and navigation integration points.
+const debugHistorySource = await readFile('src/App.jsx', 'utf8');
+for (const needle of ['const NAV', 'Training volume', 'training volume', 'Recent sessions', 'Recent progress', 'recent progress', 'function ProgressPage', 'function DashboardPage', 'function TrainPage', 'onNavigate(\'progress\')', 'workouts.slice', 'workouts.reduce']) {
+  let at = -1;
+  let hits = 0;
+  while ((at = debugHistorySource.indexOf(needle, at + 1)) >= 0 && hits < 3) {
+    const start = Math.max(0, at - 1700);
+    const finish = Math.min(debugHistorySource.length, at + 2600);
+    console.log('TEMP_HISTORY_TRACE ' + needle + ' [' + hits + ']\\n' + debugHistorySource.slice(start, finish));
+    hits += 1;
+  }
+}
 execFileSync(process.execPath, ['--check', 'server/app.js']);
 console.log('Validated generated JARVIS API syntax.');
 console.log('Prepared multi-user invitation registration and per-user reminder delivery.');
