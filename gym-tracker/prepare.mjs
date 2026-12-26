@@ -16,21 +16,76 @@ for (const [source, destination] of files) {
 
 // Make Android web-push delivery urgent and give users a real OS-level test
 // notification when they enable background alerts on a device.
-// TEMP_WORKOUT_TRACE: inspect set initialization and autosave restoration in preview.
-const debugAppSource = await readFile('src/App.jsx', 'utf8');
-for (const needle of ['function makeSet', 'const makeSet', 'makeSet =', 'const [exercises, setExercises]', 'const draftKey', 'draftKey =', 'completed: false', 'completed: true', 'completed:', 'set.completed', 'setExercises(JSON.parse', 'JSON.parse(localStorage']) {
-  let at = -1;
-  let hits = 0;
-  while ((at = debugAppSource.indexOf(needle, at + 1)) >= 0 && hits < 4) {
-    const start = Math.max(0, at - 1200);
-    const finish = Math.min(debugAppSource.length, at + 1900);
-    console.log('TEMP_WORKOUT_TRACE ' + needle + ' [' + hits + ']\\n' + debugAppSource.slice(start, finish));
-    hits += 1;
-  }
+// JARVIS_WORKOUT_COMPLETION_FIX: new sets start pending; Done marks them complete.
+const workoutAppPath = 'src/App.jsx';
+let workoutAppSource = await readFile(workoutAppPath, 'utf8');
+if (!workoutAppSource.includes('JARVIS_WORKOUT_COMPLETION_FIX')) {
+  const oldMakeSet = "const makeSet = (weight = 0, reps = 10, setType = 'Working') => ({ setType, weight: Number(weight) || 0, reps: Number(reps) || 0, rpe: '', completed: true });";
+  const newMakeSet = "const makeSet = (weight = 0, reps = 10, setType = 'Working') => ({ setType, weight: Number(weight) || 0, reps: Number(reps) || 0, rpe: '', completed: false }); // JARVIS_WORKOUT_COMPLETION_FIX";
+  if (!workoutAppSource.includes(oldMakeSet)) throw new Error('Could not find the default workout set factory.');
+  workoutAppSource = workoutAppSource.replace(oldMakeSet, newMakeSet);
+
+  const oldDraftRestore = "const [restoredDraft] = useState(() => { try { return JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch { return null; } });";
+  const newDraftRestore = `const [restoredDraft] = useState(() => {
+    try {
+      const storedDraft = JSON.parse(localStorage.getItem(draftKey) || 'null');
+      if (!storedDraft || storedDraft.completionVersion === 2) return storedDraft;
+      // Older drafts treated every new set as complete by default. Migrate those
+      // drafts to pending so users deliberately mark each finished set as Done.
+      const migratedDraft = {
+        ...storedDraft,
+        completionVersion: 2,
+        exercises: Array.isArray(storedDraft.exercises)
+          ? storedDraft.exercises.map((item) => ({
+              ...item,
+              sets: Array.isArray(item.sets)
+                ? item.sets.map((set) => ({ ...set, completed: false }))
+                : []
+            }))
+          : []
+      };
+      localStorage.setItem(draftKey, JSON.stringify(migratedDraft));
+      return migratedDraft;
+    } catch { return null; }
+  });`;
+  if (!workoutAppSource.includes(oldDraftRestore)) throw new Error('Could not find workout draft restoration.');
+  workoutAppSource = workoutAppSource.replace(oldDraftRestore, newDraftRestore);
+
+  const oldDraftSave = "localStorage.setItem(draftKey, JSON.stringify({ title, type, duration, intensity, energy, notes, exercise, exercises, savedAt: new Date().toISOString() }));";
+  const newDraftSave = "localStorage.setItem(draftKey, JSON.stringify({ completionVersion: 2, title, type, duration, intensity, energy, notes, exercise, exercises, savedAt: new Date().toISOString() }));";
+  if (!workoutAppSource.includes(oldDraftSave)) throw new Error('Could not find workout draft autosave.');
+  workoutAppSource = workoutAppSource.replace(oldDraftSave, newDraftSave);
+
+  const oldDoneLabel = "{set.completed ? 'Done' : 'Skip'}";
+  const newDoneLabel = "{set.completed ? 'Done' : 'Mark done'}";
+  if (!workoutAppSource.includes(oldDoneLabel)) throw new Error('Could not find workout completion button label.');
+  workoutAppSource = workoutAppSource.replace(oldDoneLabel, newDoneLabel);
+
+  workoutAppSource = workoutAppSource.replace(
+    "completed: Boolean(set.completed)",
+    "completed: set.completed === true"
+  );
+  await writeFile(workoutAppPath, workoutAppSource, 'utf8');
 }
 
 const serverPath = 'server/app.js';
 let serverSource = await readFile(serverPath, 'utf8');
+if (!serverSource.includes('JARVIS_WORKOUT_COMPLETION_FIX')) {
+  const oldSchemaDefault = "completed: { type: Boolean, default: true }";
+  if (!serverSource.includes(oldSchemaDefault)) throw new Error('Could not find workout set schema completion default.');
+  serverSource = serverSource.replace(oldSchemaDefault, "completed: { type: Boolean, default: false }");
+
+  const oldApiDefault = "completed: set.completed !== false";
+  if (!serverSource.includes(oldApiDefault)) throw new Error('Could not find workout API completion mapping.');
+  serverSource = serverSource.replace(oldApiDefault, "completed: set.completed === true");
+
+  serverSource = serverSource.replace(
+    "const setSchema = new mongoose.Schema(",
+    "// JARVIS_WORKOUT_COMPLETION_FIX: incomplete until explicitly marked Done.\\nconst setSchema = new mongoose.Schema("
+  );
+  await writeFile(serverPath, serverSource, 'utf8');
+}
+
 if (!serverSource.includes('JARVIS_PUSH_DELIVERY_FIX')) {
   const subscribeResponse = "  res.status(201).json({ enabled: true, id: saved._id });";
   const subscribeWithTest = `  // JARVIS_PUSH_DELIVERY_FIX: confirm that this device can receive OS notifications.
