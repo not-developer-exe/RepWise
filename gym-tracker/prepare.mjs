@@ -18,8 +18,69 @@ for (const [source, destination] of files) {
 // JARVIS_WORKOUT_COMPLETION_FIX: new sets start pending; Done marks them complete.
 const workoutAppPath = 'src/App.jsx';
 let workoutAppSource = await readFile(workoutAppPath, 'utf8');
+if (!workoutAppSource.includes('JARVIS_WORKOUT_COMPLETION_FIX')) {
+  const oldMakeSet = "const makeSet = (weight = 0, reps = 10, setType = 'Working') => ({ setType, weight: Number(weight) || 0, reps: Number(reps) || 0, rpe: '', completed: true });";
+  const newMakeSet = "const makeSet = (weight = 0, reps = 10, setType = 'Working') => ({ setType, weight: Number(weight) || 0, reps: Number(reps) || 0, rpe: '', completed: false }); // JARVIS_WORKOUT_COMPLETION_FIX";
+  if (!workoutAppSource.includes(oldMakeSet)) throw new Error('Could not find the default workout set factory.');
+  workoutAppSource = workoutAppSource.replace(oldMakeSet, newMakeSet);
 
-// JARVIS_WORKOUT_COMPLETION_FIX: incomplete until explicitly marked Done.\nconst setSchema = new mongoose.Schema("
+  const oldDraftRestore = "const [restoredDraft] = useState(() => { try { return JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch { return null; } });";
+  const newDraftRestore = `const [restoredDraft] = useState(() => {
+    try {
+      const storedDraft = JSON.parse(localStorage.getItem(draftKey) || 'null');
+      if (!storedDraft || storedDraft.completionVersion === 2) return storedDraft;
+      // Older drafts treated every new set as complete by default. Migrate those
+      // drafts to pending so users deliberately mark each finished set as Done.
+      const migratedDraft = {
+        ...storedDraft,
+        completionVersion: 2,
+        exercises: Array.isArray(storedDraft.exercises)
+          ? storedDraft.exercises.map((item) => ({
+              ...item,
+              sets: Array.isArray(item.sets)
+                ? item.sets.map((set) => ({ ...set, completed: false }))
+                : []
+            }))
+          : []
+      };
+      localStorage.setItem(draftKey, JSON.stringify(migratedDraft));
+      return migratedDraft;
+    } catch { return null; }
+  });`;
+  if (!workoutAppSource.includes(oldDraftRestore)) throw new Error('Could not find workout draft restoration.');
+  workoutAppSource = workoutAppSource.replace(oldDraftRestore, newDraftRestore);
+
+  const oldDraftSave = "localStorage.setItem(draftKey, JSON.stringify({ title, type, duration, intensity, energy, notes, exercise, exercises, savedAt: new Date().toISOString() }));";
+  const newDraftSave = "localStorage.setItem(draftKey, JSON.stringify({ completionVersion: 2, title, type, duration, intensity, energy, notes, exercise, exercises, savedAt: new Date().toISOString() }));";
+  if (!workoutAppSource.includes(oldDraftSave)) throw new Error('Could not find workout draft autosave.');
+  workoutAppSource = workoutAppSource.replace(oldDraftSave, newDraftSave);
+
+  const oldDoneLabel = "{set.completed ? 'Done' : 'Skip'}";
+  const newDoneLabel = "{set.completed ? 'Done' : 'Mark done'}";
+  if (!workoutAppSource.includes(oldDoneLabel)) throw new Error('Could not find workout completion button label.');
+  workoutAppSource = workoutAppSource.replace(oldDoneLabel, newDoneLabel);
+
+  workoutAppSource = workoutAppSource.replace(
+    "completed: Boolean(set.completed)",
+    "completed: set.completed === true"
+  );
+  await writeFile(workoutAppPath, workoutAppSource, 'utf8');
+}
+
+const serverPath = 'server/app.js';
+let serverSource = await readFile(serverPath, 'utf8');
+if (!serverSource.includes('JARVIS_WORKOUT_COMPLETION_FIX')) {
+  const oldSchemaDefault = "completed: { type: Boolean, default: true }";
+  if (!serverSource.includes(oldSchemaDefault)) throw new Error('Could not find workout set schema completion default.');
+  serverSource = serverSource.replace(oldSchemaDefault, "completed: { type: Boolean, default: false }");
+
+  const oldApiDefault = "completed: set.completed !== false";
+  if (!serverSource.includes(oldApiDefault)) throw new Error('Could not find workout API completion mapping.');
+  serverSource = serverSource.replace(oldApiDefault, "completed: set.completed === true");
+
+  serverSource = serverSource.replace(
+    "const setSchema = new mongoose.Schema(",
+    "// JARVIS_WORKOUT_COMPLETION_FIX: incomplete until explicitly marked Done.\nconst setSchema = new mongoose.Schema("
   );
   await writeFile(serverPath, serverSource, 'utf8');
 }
@@ -325,15 +386,14 @@ function WorkoutHistoryPage({workouts,selectedWorkoutId,onSelectWorkout,onNaviga
     historyStyles += '\n/* JARVIS_WORKOUT_HISTORY_STYLES */\n.history-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}.history-stat-card{padding:16px 18px;border:1px solid rgba(255,255,255,.09);border-radius:16px;background:rgba(255,255,255,.025);display:flex;flex-direction:column;gap:8px}.history-stat-card>span,.history-detail-stats span{color:var(--muted,#98a2b3);font-size:12px}.history-stat-card>strong{font-size:clamp(21px,3vw,28px);font-weight:700;font-variant-numeric:tabular-nums}.history-stat-card small{font-size:13px;color:var(--muted,#98a2b3);font-weight:500}.history-workout-layout{display:grid;grid-template-columns:minmax(245px,315px) minmax(0,1fr);gap:16px;align-items:start}.history-workout-list-panel{min-width:0;overflow:hidden}.history-workout-list{display:flex;flex-direction:column;gap:8px}.history-workout-choice{display:flex;flex-direction:column;align-items:flex-start;gap:5px;width:100%;padding:13px 14px;border:1px solid transparent;border-radius:12px;background:rgba(255,255,255,.025);color:inherit;text-align:left;cursor:pointer}.history-workout-choice.selected{border-color:var(--accent,#a3e635);background:rgba(163,230,53,.075)}.history-workout-date,.history-workout-meta{font-size:11px;color:var(--muted,#98a2b3)}.history-workout-choice>strong{font-size:14px}.history-workout-meta{line-height:1.5}.history-workout-volume{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:3px;font-size:12px;font-weight:650}.history-workout-detail{display:flex;flex-direction:column;gap:14px;min-width:0}.history-detail-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.history-detail-title-row h2{margin:5px 0;font-size:clamp(20px,3vw,28px)}.history-detail-title-row p,.history-session-notes p{margin:0;color:var(--muted,#98a2b3);font-size:12px;line-height:1.6}.history-detail-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:13px;background:rgba(163,230,53,.09);color:var(--accent,#a3e635)}.history-detail-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}.history-detail-stats>div{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:12px;background:rgba(255,255,255,.035)}.history-detail-stats strong{font-size:16px;font-variant-numeric:tabular-nums}.history-session-notes{margin-top:14px;padding-top:13px;border-top:1px solid rgba(255,255,255,.08)}.history-session-notes strong{display:block;margin-bottom:5px;font-size:12px}.history-exercise-list{display:flex;flex-direction:column;gap:12px;min-width:0}.history-exercise-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}.history-exercise-heading>div:first-child{min-width:0;position:relative;padding-left:36px}.history-exercise-heading h3{margin:0 0 4px;font-size:15px}.history-exercise-heading p{margin:0;color:var(--muted,#98a2b3);font-size:11px}.history-exercise-index{position:absolute;left:0;top:0;color:var(--accent,#a3e635);font-size:12px;font-weight:700}.history-exercise-volume{display:flex;flex-direction:column;align-items:flex-end;gap:4px;white-space:nowrap}.history-exercise-volume strong{font-size:14px}.history-exercise-volume small{font-size:10px;color:var(--muted,#98a2b3)}.history-set-table-scroll{width:100%;overflow-x:auto}.history-set-table{min-width:620px}.history-set-row{display:grid;grid-template-columns:42px 1.05fr 1fr .8fr .55fr .95fr 1fr;gap:8px;align-items:center;min-height:42px;padding:8px 10px;border-top:1px solid rgba(255,255,255,.055);font-size:11px;font-variant-numeric:tabular-nums}.history-set-row-heading{min-height:32px;border-top:0;color:var(--muted,#98a2b3);font-size:10px;font-weight:650;text-transform:uppercase}.history-set-status{display:inline-flex;align-items:center;width:max-content;max-width:100%;padding:4px 7px;border-radius:99px;font-size:10px;font-weight:650}.history-set-status.complete{background:rgba(163,230,53,.1);color:var(--accent,#a3e635)}.history-set-status.pending{background:rgba(255,255,255,.06);color:var(--muted,#98a2b3)}.history-set-status.recorded{background:rgba(96,165,250,.1);color:#93c5fd}.history-volume-note{color:var(--muted,#98a2b3);font-size:11px;line-height:1.6}.metric-card-action{display:block;width:100%;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;border-radius:16px}.recent-row-action,.history-row-action{width:100%;border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}.recent-row-action:focus-visible,.history-row-action:focus-visible,.metric-card-action:focus-visible,.history-workout-choice:focus-visible{outline:2px solid var(--accent,#a3e635);outline-offset:3px}.history-progress-actions{display:flex;gap:10px;flex-wrap:wrap}@media(max-width:980px){.history-workout-layout{grid-template-columns:1fr}.history-workout-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:620px){.history-stat-grid{grid-template-columns:1fr 1fr}.history-detail-stats{grid-template-columns:1fr 1fr}.history-workout-list{grid-template-columns:1fr}.history-progress-actions{width:100%}.history-exercise-volume strong{font-size:12px}}';
     await writeFile(historyStylePath, historyStyles, 'utf8');
   }
-  // JARVIS_WORKOUT_HISTORY_MOBILE_NAV: expose the history screen in the mobile bottom bar.
   const oldMobileNav = `<nav className="mobile-nav">{['home','train','nutrition','jarvis'].map(id=>{const Icon=iconFor(id);return <button key={id} onClick={()=>navigate(id)} className={tab===id?'selected':''}><Icon size={19}/><span>{id==='home'?'Home':id==='train'?'Train':id==='nutrition'?'Fuel':'JARVIS'}</span></button>})}<button onClick={()=>setMobileMenu(true)}><Menu size={19}/><span>More</span></button></nav>`;
   const newMobileNav = `<nav className="mobile-nav">{['home','train','history','nutrition','jarvis'].map(id=>{const Icon=iconFor(id);return <button key={id} onClick={()=>navigate(id)} className={tab===id?'selected':''}><Icon size={19}/><span>{id==='home'?'Home':id==='train'?'Train':id==='history'?'History':id==='nutrition'?'Fuel':'JARVIS'}</span></button>})}<button onClick={()=>setMobileMenu(true)}><Menu size={19}/><span>More</span></button></nav>`;
-  if (historySource.includes(oldMobileNav)) historySource = historySource.replace(oldMobileNav, newMobileNav);
-  else if (!historySource.includes('JARVIS_WORKOUT_HISTORY_MOBILE_NAV')) throw new Error('Could not find the mobile bottom navigation to add Workout History.');
+  if (!historySource.includes(oldMobileNav)) throw new Error('Could not find the mobile bottom navigation to add Workout History.');
+  historySource = historySource.replace(oldMobileNav, newMobileNav);
   await writeFile(historyAppPath, historySource, 'utf8');
 }
 
-// JARVIS_WORKOUT_HISTORY_MOBILE_NAV_STYLES: make six mobile shortcuts fit cleanly.
+// JARVIS_WORKOUT_HISTORY_MOBILE_NAV_STYLES: fit the History shortcut into the mobile bottom bar.
 const mobileNavStylePath = 'src/styles.css';
 let mobileNavStyles = await readFile(mobileNavStylePath, 'utf8');
 if (!mobileNavStyles.includes('JARVIS_WORKOUT_HISTORY_MOBILE_NAV_STYLES')) {
