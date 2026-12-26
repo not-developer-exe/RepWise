@@ -408,6 +408,18 @@ if (!mobileNavStyles.includes('JARVIS_WORKOUT_HISTORY_MOBILE_NAV_STYLES')) {
   await writeFile(mobileNavStylePath, mobileNavStyles, 'utf8');
 }
 
+
+// JARVIS_TEMP_SOURCE_INSPECTION
+{
+  const source = await readFile('src/App.jsx', 'utf8');
+  const lines = source.split('\n');
+  console.log('JARVIS_SOURCE_FUNCTIONS', lines.map((line, index) => /^\s*(export\s+)?(async\s+)?function\s+|^\s*const\s+[A-Z][A-Za-z0-9_]*\s*=\s*\(/.test(line) ? `${index + 1}: ${line.trim().slice(0,180)}` : null).filter(Boolean).slice(0,180).join('\n'));
+  for (const term of ['Today\'s plan', 'today’s plan', 'Add exercise', 'Add Exercise', 'Log workout', 'Add exercise to workout', 'calories burned', 'Calories burned', 'Treadmill', 'Elliptical', 'makeSet', 'type="number"']) {
+    const at = source.toLowerCase().indexOf(term.toLowerCase());
+    if (at >= 0) console.log('JARVIS_SOURCE_TERM', term, source.slice(Math.max(0, at - 850), Math.min(source.length, at + 2300)));
+  }
+}
+
 execFileSync(process.execPath, ['--check', 'server/app.js']);
 console.log('Validated generated JARVIS API syntax.');
 console.log('Prepared multi-user invitation registration and per-user reminder delivery.');
