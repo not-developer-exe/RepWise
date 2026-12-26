@@ -16,6 +16,19 @@ for (const [source, destination] of files) {
 
 // Make Android web-push delivery urgent and give users a real OS-level test
 // notification when they enable background alerts on a device.
+// TEMP_WORKOUT_TRACE: inspect the exact workout-set handlers during a preview build.
+const debugAppSource = await readFile('src/App.jsx', 'utf8');
+for (const needle of ['Save workout', 'Done', 'completed', 'setCompleted', 'completeSet', 'handleSaveWorkout', 'handleToggleSet', 'handleAddSet']) {
+  let at = -1;
+  let hits = 0;
+  while ((at = debugAppSource.indexOf(needle, at + 1)) >= 0 && hits < 3) {
+    const start = Math.max(0, at - 700);
+    const end = Math.min(debugAppSource.length, at + 1100);
+    console.log('TEMP_WORKOUT_TRACE ' + needle + ' [' + hits + ']\\n' + debugAppSource.slice(start, end));
+    hits += 1;
+  }
+}
+
 const serverPath = 'server/app.js';
 let serverSource = await readFile(serverPath, 'utf8');
 if (!serverSource.includes('JARVIS_PUSH_DELIVERY_FIX')) {
