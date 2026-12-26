@@ -371,6 +371,15 @@ function WorkoutHistoryPage({workouts,selectedWorkoutId,onSelectWorkout,onNaviga
   if (!historySource.includes(oldProgressRowClose)) throw new Error('Progress session row close not found.');
   historySource = historySource.replace(oldProgressRowClose,newProgressRowClose);
 
+  // Derive displayed volume from the actual saved sets, not a stale cached field.
+  historySource = historySource.replaceAll("fmt(dashboard?.volume ?? 0)", "workoutWeightText(workouts.reduce((total,workout)=>total+workoutSessionVolume(workout),0))");
+  historySource = historySource.replaceAll("fmt(w.volume)", "workoutWeightText(workoutSessionVolume(w))");
+  historySource = historySource.replaceAll("w.volume||0", "workoutSessionVolume(w)");
+  historySource = historySource.replaceAll("fmt(totalVolume)", "workoutWeightText(totalVolume)");
+  historySource = historySource.replaceAll("fmt(workoutSessionVolume(workout))", "workoutWeightText(workoutSessionVolume(workout))");
+  historySource = historySource.replaceAll("fmt(workoutSessionVolume(selectedWorkout))", "workoutWeightText(workoutSessionVolume(selectedWorkout))");
+  historySource = historySource.replaceAll("fmt(exerciseVolume(exercise))", "workoutWeightText(exerciseVolume(exercise))");
+
   const historyStylePath = 'src/styles.css';
   let historyStyles = await readFile(historyStylePath, 'utf8');
   if (!historyStyles.includes('JARVIS_WORKOUT_HISTORY_STYLES')) {
