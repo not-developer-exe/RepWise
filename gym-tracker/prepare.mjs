@@ -1041,3 +1041,6 @@ function buildWorkoutSessionPdf(workout) {
     await writeFile(stylePath, styles, 'utf8');
   }
 }
+
+// JARVIS_SMART_NUTRITION: apply catalogue-driven nutrition and progression patches after source generation.
+await import('./nutrition-enhancements.mjs');
