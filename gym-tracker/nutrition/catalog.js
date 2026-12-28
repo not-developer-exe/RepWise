@@ -64,7 +64,7 @@ export function calculateNutrition(foodOrId, { quantity = 1, unit = 'servings' }
   }
   const amount = Number(quantity);
   if (!Number.isFinite(amount) || amount <= 0) throw new RangeError('Enter a quantity greater than zero.');
-  if (unit !== 'servings' && unit !== 'grams') throw new RangeError('Choose servings or grams.');
+  if (unit !== 'servings' && unit !== 'grams') throw new RangeError('Choose a valid unit: servings or grams.');
   if (unit === 'servings' && amount > 30) throw new RangeError('A maximum of 30 servings can be logged at once.');
   if (unit === 'grams' && amount > 3000) throw new RangeError('A maximum portion of 3000 g can be logged at once.');
 
