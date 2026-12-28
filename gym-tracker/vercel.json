@@ -2,9 +2,6 @@
   "functions": {
     "api/[...path].js": {
       "maxDuration": 30
-    },
-    "api/workouts/[id]/sets.js": {
-      "maxDuration": 30
     }
   },
   "$schema": "https://openapi.vercel.sh/vercel.json",
