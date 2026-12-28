@@ -1,0 +1,55 @@
+app.get('/api/meals', async (req, res) => {
+  const date = req.query.date || new Date().toISOString().slice(0, 10);
+  res.json({ meals: await Meal.find({ user: req.user._id, date }).sort({ createdAt: 1 }).lean() });
+});
+app.post('/api/meals', async (req, res) => {
+  const body = req.body || {};
+  const mealTypes = ['Breakfast', 'Lunch', 'Dinner', 'Pre-workout', 'Post-workout', 'Snack', 'Drink'];
+  const mealType = mealTypes.includes(body.mealType) ? body.mealType : 'Snack';
+  const date = typeof body.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date)
+    ? body.date
+    : new Date().toISOString().slice(0, 10);
+
+  if (body.foodId) {
+    const food = getFoodById(body.foodId);
+    if (!food) return res.status(400).json({ message: 'Choose a food from the JARVIS catalogue.' });
+    let nutrition;
+    try {
+      nutrition = calculateNutrition(food, { quantity: body.quantity, unit: body.unit });
+    } catch (error) {
+      return res.status(400).json({ message: error.message || 'Enter a valid food portion.' });
+    }
+    const meal = await Meal.create({
+      user: req.user._id, date, mealType, name: food.name, foodId: food.id,
+      quantity: Number(body.quantity), quantityUnit: body.unit,
+      servingGrams: food.servingGrams, servingLabel: food.servingLabel, grams: nutrition.grams,
+      calories: nutrition.calories, protein: nutrition.protein, carbs: nutrition.carbs,
+      fats: nutrition.fats, fiber: nutrition.fiber, nutritionSource: 'catalogue', catalogueVersion: 1,
+    });
+    return res.status(201).json({ meal });
+  }
+
+  const name = String(body.name || '').trim();
+  if (!name || name.length > 120) return res.status(400).json({ message: 'Enter a food or recipe name (up to 120 characters).' });
+  const limits = { calories: 10000, protein: 1000, carbs: 1000, fats: 1000, fiber: 1000 };
+  const nutrition = {};
+  for (const [key, maximum] of Object.entries(limits)) {
+    const value = body[key] == null || body[key] === '' ? 0 : Number(body[key]);
+    if (!Number.isFinite(value) || value < 0 || value > maximum) {
+      return res.status(400).json({ message: 'Enter valid non-negative nutrition values.' });
+    }
+    nutrition[key] = key === 'calories' ? Math.round(value) : Math.round((value + Number.EPSILON) * 10) / 10;
+  }
+  if (Object.values(nutrition).every((value) => value === 0)) {
+    return res.status(400).json({ message: 'Add at least one nutrition value.' });
+  }
+  const meal = await Meal.create({
+    user: req.user._id, date, mealType, name, ...nutrition,
+    quantityUnit: 'manual', nutritionSource: 'manual', catalogueVersion: 0,
+  });
+  res.status(201).json({ meal });
+});
+app.delete('/api/meals/:id', async (req, res) => {
+  const result = await Meal.deleteOne({ _id: req.params.id, user: req.user._id });
+  res.json({ deleted: result.deletedCount === 1 });
+});
