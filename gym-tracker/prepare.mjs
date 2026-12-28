@@ -1044,3 +1044,6 @@ function buildWorkoutSessionPdf(workout) {
 
 // JARVIS_SMART_NUTRITION: apply catalogue-driven nutrition and progression patches after source generation.
 await import('./nutrition-enhancements.mjs');
+
+// Load the social card theme picker and historical set editor after source generation.
+await import('./workout-history-enhancements.mjs');
