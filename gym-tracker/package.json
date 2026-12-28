@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node prepare.mjs && vite --host 0.0.0.0",
     "build": "node prepare.mjs && vite build",
-    "start": "node prepare.mjs && node server.js"
+    "start": "node prepare.mjs && node server.js",
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
