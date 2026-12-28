@@ -345,7 +345,7 @@ function NutritionPage({ token, user, meals = [], suggestions, onRefresh, flash 
         </Field>
         <div className="nutrition-ai-actions">
           <button type="button" className="btn primary" disabled={analyzing || !photoDataUrl} onClick={analyseMeal}>{analyzing ? 'Analysing photo…' : <><Sparkles size={15}/> Analyse food photo</>}</button>
-          <span>The model can estimate visible food, not hidden ingredients or exact weight.</span>
+          <span>AI photo analysis uses model credits. It can estimate visible food, not hidden ingredients or exact weight.</span>
         </div>
       </>}
 
