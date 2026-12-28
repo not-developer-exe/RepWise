@@ -48,7 +48,7 @@ const editHandlers=[
 "    if(!selectedWorkout||!editingSet||savingSet)return;",
 "    const draft=editingSet.draft,weight=Number(draft.weight),reps=Number(draft.reps),rpe=draft.rpe===''?null:Number(draft.rpe);",
 "    if(!Number.isFinite(weight)||weight<0||weight>2000||!Number.isInteger(reps)||reps<0||reps>1000||(rpe!==null&&(!Number.isFinite(rpe)||rpe<1||rpe>10))||(draft.completed&&reps<1)){flash('Check the set values. Reps must be a whole number and RPE must be between 1 and 10.');return;}",
-"    setSavingSet(true);try{await api('/workouts/'+selectedWorkout._id+'/sets',token,{method:'PATCH',body:JSON.stringify({exerciseIndex:editingSet.exerciseIndex,setIndex:editingSet.setIndex,set:{setType:draft.setType,weight,reps,rpe,completed:Boolean(draft.completed)}})});await onRefresh();setEditingSet(null);flash('Workout set updated.');}catch(error){flash(error?.message||'Could not update this set.');}finally{setSavingSet(false);}",
+"    setSavingSet(true);try{await api('/workouts/sets',token,{method:'PATCH',body:JSON.stringify({workoutId:selectedWorkout._id,exerciseIndex:editingSet.exerciseIndex,setIndex:editingSet.setIndex,set:{setType:draft.setType,weight,reps,rpe,completed:Boolean(draft.completed)}})});await onRefresh();setEditingSet(null);flash('Workout set updated.');}catch(error){flash(error?.message||'Could not update this set.');}finally{setSavingSet(false);}",
 "  };",""
 ].join('\n');
 app=app.replace(handler,editHandlers+handler).replace(handler,"  const handleShareWorkout=async(format='pdf',themeId=selectedCardTheme)=>{");
@@ -112,10 +112,12 @@ const deleteRoute="app.delete('/api/workouts/:id', async (req, res) => {";
 if(!server.includes(deleteRoute))throw new Error('Workout delete route insertion point missing');
 const route=[
 '// '+marker+': owner-scoped correction for a previously saved strength set.',
-"app.patch('/api/workouts/:id/sets', async (req, res) => {",
+"app.patch('/api/workouts/sets', async (req, res) => {",
 '  const exerciseIndex=Number(req.body?.exerciseIndex),setIndex=Number(req.body?.setIndex);',
 "  if(!Number.isInteger(exerciseIndex)||exerciseIndex<0||!Number.isInteger(setIndex)||setIndex<0)return res.status(400).json({message:'Choose a valid exercise and set.'});",
-'  const workout=await Workout.findOne({_id:req.params.id,user:req.user._id});',
+  "  const workoutId=String(req.body?.workoutId||'');",
+  "  if(!mongoose.isValidObjectId(workoutId))return res.status(400).json({message:'Choose a valid workout.'});",
+  "  const workout=await Workout.findOne({_id:workoutId,user:req.user._id});",
 "  if(!workout)return res.status(404).json({message:'Workout not found.'});",
 '  const exercise=workout.exercises[exerciseIndex];',
 "  if(!exercise||exercise.trackingMode==='cardio'||!exercise.sets?.[setIndex])return res.status(404).json({message:'Strength set not found.'});",
