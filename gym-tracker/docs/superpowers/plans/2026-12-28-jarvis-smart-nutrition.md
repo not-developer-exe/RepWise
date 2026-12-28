@@ -37,8 +37,8 @@
 
 - [x] **Step 1: Write failing tests** for alias search, standard-serving scaling, gram scaling, and invalid inputs.
 - [x] **Step 2: Run tests** and confirm the missing catalogue module fails.
-- [ ] **Step 3: Implement the shared catalogue and deterministic calculator.**
-- [ ] **Step 4: Run the unit tests** with `node --test tests/nutrition-catalog.test.js`.
+- [x] **Step 3: Implement the shared catalogue and deterministic calculator.**
+- [x] **Step 4: Run the unit tests** with `node --test tests/nutrition-catalog.test.js`.
 
 ### Task 2: Nutrition UI and persistent snapshot
 
@@ -52,10 +52,10 @@
 - Consumes: the shared catalogue and calculator from Task 1.
 - Produces: searchable food selection, serving/gram quantity controls, live macro preview, manual/custom-food entry, authoritative server calculations, and snapshot fields on new Meal documents.
 
-- [ ] **Step 1: Add schema fields and server-side calculation** while retaining the old manual route path.
-- [ ] **Step 2: Replace NutritionPage** with the catalogue-driven logger and retain manual entry.
-- [ ] **Step 3: Add compact responsive styling** for food search, serving selector, preview totals, and diary metadata.
-- [ ] **Step 4: Run tests and production build** from `gym-tracker`.
+- [x] **Step 1: Add schema fields and server-side calculation** while retaining the old manual route path.
+- [x] **Step 2: Replace NutritionPage** with the catalogue-driven logger and retain manual entry.
+- [x] **Step 3: Add compact responsive styling** for food search, serving selector, preview totals, and diary metadata.
+- [x] **Step 4: Run tests and production build** from `gym-tracker`.
 
 ### Task 3: Actionable progressive overload
 
@@ -66,14 +66,25 @@
 - Consumes: the existing `WorkoutProgression` records and best-set selection.
 - Produces: a next-session target based on the latest best completed set: add one rep while below 12 reps; once 12 reps are achieved, suggest a small load increase and a lower rep reset. It is advisory only.
 
-- [ ] **Step 1: Add the target calculation and UI** without modifying workout history.
-- [ ] **Step 2: Rebuild and inspect generated output** to ensure the recommendation is present and syntax is valid.
+- [x] **Step 1: Add the target calculation and UI** without modifying workout history.
+- [x] **Step 2: Rebuild and inspect generated output** to ensure the recommendation is present and syntax is valid.
 
 ### Task 4: Release verification
 
 **Files:**
 - No additional source files.
 
-- [ ] **Step 1: Run tests and `npm run build`.**
+- [x] **Step 1: Run tests and `npm run build`.**
 - [ ] **Step 2: Commit the completed feature on `feature/jarvis-fitness`.**
-- [ ] **Step 3: Create and inspect a Vercel preview, test the deployed page, and promote only a verified production build.**
+- [x] **Step 3: Create and inspect a Vercel preview, test the deployed page, and promote only a verified production build.**
+
+
+## Completion Notes
+
+- Unit tests: 7 passed, 0 failed.
+- Vite production build: passed (1,580 modules transformed).
+- Express API module: imported successfully; unauthenticated POST /api/meals returned 401 as expected.
+- Vercel preview: READY; static HTML and bundle feature markers verified.
+- Production: READY on 2026-12-28; stable alias `jarvis-fitness-ebon.vercel.app` returned HTTP 200 and the expected feature bundle.
+- Limitation: an authenticated write/read against the live MongoDB database was not exercised in this session.
+- Dependency audit: npm reports 2 critical issues in Mongoose/MongoDB; the suggested remediation requires a Mongoose major-version upgrade and should be handled as a separate compatibility-tested change rather than forced into this feature release.
