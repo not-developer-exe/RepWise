@@ -10,7 +10,7 @@ Features:
 - Readiness-aware daily plan generation, training history and recovery spacing
 - Gym equipment inventory that learns from exercises logged and can be confirmed or edited
 - Custom reminders for water, gym sessions, meals, supplements and anything else
-- Vegetarian-friendly meal log, macro tracking and meal suggestions
+- Vegetarian-friendly meal log, macro tracking, AI text/photo food analysis via Vercel AI Gateway, and editable meal estimates
 - Weight, sleep, water and steps check-ins
 - JARVIS coach endpoint with guided fallback; configure OPENAI_API_KEY for model-powered coaching
 - Mobile responsive UI, installable PWA and offline shell
