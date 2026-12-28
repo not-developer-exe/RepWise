@@ -56,8 +56,14 @@ const JARVIS_AI_FOOD_ANALYSIS_SCHEMA = {
 };
 
 app.post('/api/nutrition/analyze', async (req, res) => {
-  if (!process.env.OPENAI_API_KEY) {
-    return res.status(503).json({ message: 'AI food analysis is not configured on the server yet.' });
+  const gatewayToken = String(
+    process.env.AI_GATEWAY_API_KEY ||
+    req.headers['x-vercel-oidc-token'] ||
+    process.env.VERCEL_OIDC_TOKEN ||
+    ''
+  ).trim();
+  if (!gatewayToken) {
+    return res.status(503).json({ message: 'AI food analysis is not connected yet. Configure Vercel AI Gateway for this project.' });
   }
   const description = String(req.body?.description || '').trim().slice(0, 1500);
   const imageDataUrl = String(req.body?.imageDataUrl || '');
@@ -85,14 +91,14 @@ app.post('/api/nutrition/analyze', async (req, res) => {
   if (imageDataUrl) inputContent.push({ type: 'input_image', image_url: imageDataUrl, detail: 'high' });
 
   try {
-    const upstream = await fetch('https://api.openai.com/v1/responses', {
+    const upstream = await fetch('https://ai-gateway.vercel.sh/v1/responses', {
       method: 'POST',
       headers: {
-        Authorization: 'Bearer ' + process.env.OPENAI_API_KEY,
+        Authorization: 'Bearer ' + gatewayToken,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
+        model: process.env.AI_GATEWAY_MODEL || 'openai/gpt-5-nano',
         store: false,
         max_output_tokens: 1600,
         input: [
@@ -112,9 +118,13 @@ app.post('/api/nutrition/analyze', async (req, res) => {
     });
     if (!upstream.ok) {
       return res.status(502).json({
-        message: upstream.status === 429
-          ? 'JARVIS food analysis is busy. Please try again shortly.'
-          : 'JARVIS could not analyse this meal right now. Please try again or use manual nutrition entry.',
+        message: upstream.status === 401
+          ? 'AI Gateway authentication is unavailable. The site owner needs to check the Vercel deployment connection.'
+          : upstream.status === 402 || upstream.status === 403
+            ? 'AI Gateway needs an active payment method or available model credits. Catalogue and manual food logging are still available.'
+            : upstream.status === 429
+              ? 'JARVIS food analysis is busy. Please try again shortly.'
+              : 'JARVIS could not analyse this meal right now. Please try again or use manual nutrition entry.',
       });
     }
     const responseBody = await upstream.json();
