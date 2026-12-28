@@ -17,17 +17,77 @@ if (!app.includes("from '../nutrition/catalog.js'")) {
 const progression = (await readFile('patches/WorkoutProgression.jsx', 'utf8')).trim();
 app = await replaceBetween(app, 'function WorkoutProgression(', 'function HomePage(', '// JARVIS_ACTIONABLE_PROGRESSION\n' + progression, 'WorkoutProgression component');
 
+// Nutrition is split into a deferred chunk so the initial dashboard stays small.
+if (!app.includes("from '../training/progression.js'")) {
+  app = app.replace(reactImport, reactImport + "\nimport { getNextSessionTarget } from '../training/progression.js';");
+}
 const nutrition = (await readFile('patches/SmartNutritionPage.jsx', 'utf8')).trim();
-app = await replaceBetween(app, 'function NutritionPage(', 'function RemindersPage(', '// JARVIS_SMART_NUTRITION\n' + nutrition, 'NutritionPage component');
-if (!app.includes('ImagePlus')) app = app.replace('BarChart3, PackageCheck', 'BarChart3, PackageCheck, ImagePlus');
+const componentTags = [...new Set([...nutrition.matchAll(/<([A-Z][A-Za-z0-9]*)\b/g)].map((match) => match[1]))];
+const sharedComponents = new Set(['Field', 'SectionHead', 'Empty']);
+const iconNames = componentTags.filter((name) => !sharedComponents.has(name));
+const nutritionModule = [
+  "import React, { useMemo, useState } from 'react';",
+  "import { " + iconNames.join(', ') + " } from 'lucide-react';",
+  "import { calculateNutrition, getFoodById, searchFoods } from '../nutrition/catalog.js';",
+  "import './nutrition.lazy.css';",
+  '',
+].join('\n') + nutrition + '\n\nexport default NutritionPage;\n';
+await writeFile('src/NutritionPage.lazy.jsx', nutritionModule);
+app = await replaceBetween(app, 'function NutritionPage(', 'function RemindersPage(', '// JARVIS_LAZY_NUTRITION_COMPONENT', 'NutritionPage component');
+const routeImport = "import { resolveAppTab, isAppTab, appTabHash } from './navigation.js';";
+if (!app.includes(routeImport)) app = app.replace(reactImport, reactImport + '\n' + routeImport);
+if (!app.includes("const NutritionPage = React.lazy(() => import('./NutritionPage.lazy.jsx'));")) {
+  app = app.replace("const API = '/api';", "const API = '/api';\nconst NutritionPage = React.lazy(() => import('./NutritionPage.lazy.jsx'));");
+}
+app = app.replace("const [tab, setTab] = useState('home');", "const [tab, setTab] = useState(() => resolveAppTab(window.location.hash));");
+
+const oldNavigation = "  const navigate = (id) => { if (id === 'history') setSelectedHistoryWorkoutId(null); setTab(id); setMobileMenu(false); };\n  const openWorkoutHistory = (workoutId = null) => { setSelectedHistoryWorkoutId(workoutId || null); setTab('history'); setMobileMenu(false); };";
+const newNavigation = [
+  "  const writeTabRoute = (id) => {",
+  "    if (!isAppTab(id)) return;",
+  "    const hash = appTabHash(id);",
+  "    if (window.location.hash !== hash) window.history.pushState({ tab: id }, '', window.location.pathname + window.location.search + hash);",
+  "  };",
+  "  const navigate = (id) => {",
+  "    if (!isAppTab(id)) return;",
+  "    if (id === 'history') setSelectedHistoryWorkoutId(null);",
+  "    setTab(id); setMobileMenu(false); writeTabRoute(id);",
+  "  };",
+  "  const openWorkoutHistory = (workoutId = null) => {",
+  "    setSelectedHistoryWorkoutId(workoutId || null); setTab('history'); setMobileMenu(false); writeTabRoute('history');",
+  "  };"
+].join('\n');
+if (!app.includes(oldNavigation)) throw new Error("Navigation callback source mismatch");
+app = app.replace(oldNavigation, newNavigation);
+
+const originalRender = app.match(/\{tab==='nutrition' && <NutritionPage[^]*?\/>\}/)?.[0];
+if (!originalRender) throw new Error("Nutrition render element missing");
+const lazyRender = "{tab==='nutrition' && <React.Suspense fallback={<div className=\"loading-screen\"><div className=\"loader-line\"/><p>Loading nutrition tools…</p></div>}><NutritionPage token={token} user={user} meals={meals} suggestions={suggestions} onRefresh={refresh} flash={flash} api={api} Field={Field} SectionHead={SectionHead} Empty={Empty} fmt={fmt}/></React.Suspense>}";
+app = app.replace(originalRender, lazyRender);
+app = app.replace("const currentTitle = NAV.find(x=>x.id===tab)?.label || 'Overview';", "const currentTitle = NAV.find(x=>x.id===tab)?.label || (tab === 'settings' ? 'Settings' : 'Overview');");
+
+const authGate = app.match(/  if \(!token\) return <AuthScreen[^]*?;\n/)?.[0];
+if (!authGate) throw new Error("App auth gate missing");
+const routeEffectLines = [
+  "  useEffect(() => {",
+  "    const syncRoute = () => { setTab(resolveAppTab(window.location.hash)); setMobileMenu(false); };",
+  "    const requestedTab = window.location.hash.replace(/^#\\/?/, '').split(/[/?]/)[0];",
+  "    if (!isAppTab(requestedTab)) window.history.replaceState({ tab: 'home' }, '', window.location.pathname + window.location.search + appTabHash('home'));",
+  "    window.addEventListener('popstate', syncRoute);",
+  "    window.addEventListener('hashchange', syncRoute);",
+  "    return () => { window.removeEventListener('popstate', syncRoute); window.removeEventListener('hashchange', syncRoute); };",
+  "  }, []);",
+  ""
+].join('\n');
+app = app.replace(authGate, routeEffectLines + authGate);
 await writeFile('src/App.jsx', app);
 
-let styles = await readFile('src/styles.css', 'utf8');
-if (!styles.includes('JARVIS_SMART_NUTRITION_STYLES')) {
-  styles += '\n' + await readFile('patches/nutrition.css', 'utf8') + '\n' + await readFile('patches/ai-nutrition.css', 'utf8');
-  await writeFile('src/styles.css', styles);
-}
-
+const nutritionCss = [
+  '/* JARVIS_LAZY_NUTRITION_STYLES */',
+  await readFile('patches/nutrition.css', 'utf8'),
+  await readFile('patches/ai-nutrition.css', 'utf8')
+].join('\n');
+await writeFile('src/nutrition.lazy.css', nutritionCss);
 let server = await readFile('server/app.js', 'utf8');
 const serverImport = "import * as webpush from 'web-push';";
 if (!server.includes("from '../nutrition/catalog.js'")) {

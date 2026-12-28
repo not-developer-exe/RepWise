@@ -1,17 +1,44 @@
-const CACHE = 'jarvis-fitness-shell-v3';
-self.addEventListener('install', event => event.waitUntil((async () => { const cache = await caches.open(CACHE); await cache.addAll(['/','/manifest.webmanifest','/icon.svg']); await self.skipWaiting(); })()));
+const CACHE = 'jarvis-fitness-shell-v4';
+
+self.addEventListener('install', event => event.waitUntil((async () => {
+  const cache = await caches.open(CACHE);
+  await cache.addAll(['/','/manifest.webmanifest','/icon.svg']);
+  await self.skipWaiting();
+})()));
+
 self.addEventListener('activate', event => event.waitUntil((async () => {
   const keys = await caches.keys();
   await Promise.all(keys.filter(key => key.startsWith('jarvis-fitness-shell-') && key !== CACHE).map(key => caches.delete(key)));
   await self.clients.claim();
 })()));
+
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
-  event.respondWith(fetch(event.request).then(response => {
-    if (response.ok && !event.request.url.includes('/api/')) caches.open(CACHE).then(cache => cache.put(event.request, response.clone()));
-    return response;
-  }).catch(() => caches.match(event.request).then(cached => cached || caches.match('/'))));
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+
+  const isNavigation = request.mode === 'navigate';
+  const isStaticAsset = /\.(?:js|css|svg|png|jpe?g|webp|woff2?|webmanifest)$/i.test(url.pathname);
+  if (!isNavigation && !isStaticAsset) return;
+
+  event.respondWith((async () => {
+    try {
+      const response = await fetch(request);
+      if (response.ok) {
+        const cache = await caches.open(CACHE);
+        await cache.put(isNavigation ? '/' : request, response.clone());
+      }
+      return response;
+    } catch {
+      const cached = await caches.match(isNavigation ? '/' : request);
+      return cached || new Response('You are offline. Reconnect and try again.', {
+        status: 503,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      });
+    }
+  })());
 });
+
 self.addEventListener('push', event => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch { payload = { body: event.data?.text() || 'You have a JARVIS reminder.' }; }

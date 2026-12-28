@@ -36,7 +36,7 @@ async function prepareNutritionPhoto(file) {
   });
 }
 
-function NutritionPage({ token, user, meals = [], suggestions, onRefresh, flash }) {
+function NutritionPage({ token, user, meals = [], suggestions, onRefresh, flash, api, Field, SectionHead, Empty, fmt }) {
   const [showForm, setShowForm] = useState(false);
   const [entryMode, setEntryMode] = useState('catalogue');
   const [search, setSearch] = useState('');
